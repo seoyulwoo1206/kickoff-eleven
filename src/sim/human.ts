@@ -154,9 +154,9 @@ const passPw = (I: Inp) => clamp((I.holdT.pass - 0.12) / 0.45, 0, 1);
 export const thruPw = (I: Inp) => clamp((I.down.through || I.rel.through ? clamp((I.holdT.through - 0.14) / 0.5, 0, 1) : 0) + (I.down.sprint ? 0.35 : 0), 0, 1);
 const calledMate = (s: Sim, p: Player) => s.team[p.t].find(m => m.callT > 0 && !m.off && m !== p && Math.hypot(m.x - p.x, m.y - p.y) < 30) ?? null;
 /** 지금 패스·스루패스를 누르면 누구에게 가는가 (51차, 차지 않는다) — 화면의 받을 선수 표시와 온라인 게스트의 선수 지정이 쓴다. 실제 킥(`humanUpdate`)과 같은 식 */
-export function passPreview(s: Sim, p: Player, I: Inp): { short: Player | null; thru: ThruPlan | null } {
+export function passPreview(s: Sim, p: Player, I: Inp, keep?: { short: Player | null; thru: Player | null }): { short: Player | null; thru: ThruPlan | null } { // keep(57차): 지금 화면에 표시 중인 동료 — 조금 우대한다(`render/aim.ts` `holdPick`)
   const am = aimOf(I, p), pw = I.down.pass || I.rel.pass ? passPw(I) : 0, cm = am.free ? calledMate(s, p) : null;
-  return { short: cm ?? shortPick(s, p, am.a, pw, am.free ? 0.4 : am.sharp ? 0.1 : 0.2, am.sharp), thru: throughPlan(s, p, am.a, thruPw(I), undefined, { sharp: am.sharp }) };
+  return { short: cm ?? shortPick(s, p, am.a, pw, am.free ? 0.4 : am.sharp ? 0.1 : 0.2, am.sharp, keep?.short ?? null), thru: throughPlan(s, p, am.a, thruPw(I), undefined, { sharp: am.sharp, keep: keep?.thru ?? null }) };
 }
 /** 온라인 게스트가 보낸 '받을 선수'가 아직 쓸 만한가 (같은 팀·경기 중·45m 안) */
 function hinted(s: Sim, I: Inp, p: Player, kind: number): Player | null { if (I.hintP < 0 || I.hintK !== kind || I.hintT <= 0) return null; const m = s.players[I.hintP]; I.hintP = -1; return m && m !== p && m.t === p.t && !m.off && Math.hypot(m.x - p.x, m.y - p.y) < 45 ? m : null; }

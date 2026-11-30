@@ -40,8 +40,8 @@ import { overall } from './data/squad';
 import { XT, loadXt, resetXt, xtEvent, xtSample, refreshMap, fixSelection, renderPanel, panelNote, resultHtml, SAMPLE_EVERY } from './xt/view';
 import { has, modelsOf, PARTS, MODELS, TKEYS, type Part, type Model, type TKey } from './xt/table';
 import { switchPlayer, passPreview } from './sim/human';
-import { AIM } from './render/aim';
-import type { Human } from './sim/types';
+import { AIM, holdPick } from './render/aim';
+import type { Human, Player } from './sim/types';
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 type State = 'menu' | 'play' | 'paused' | 'over';
@@ -264,8 +264,19 @@ function netInterpNow() { if (sim) netInterp(sim, snapBuf, perf, (x, y) => R.puf
 // 게스트 입력은 프레임과 상관없이 60Hz 타이머로 보낸다 (프레임이 떨어져도 입력은 끊기지 않게)
 // 게스트: 패스·스루 키를 떼는 틱엔 '내 화면에서 고른 받을 선수'를 같이 보낸다(51차) — 호스트는 지연만큼 뒤의 자리로 다시 고르기 때문에 겨눈 동료와 다른 동료에게 가곤 했다(0.2초 지연에서 숏 62 → 56%)
 function guestHint(I: Inp): { g: number; gk: number } | null {
-  if (!sim || !(I.rel.pass || I.rel.through)) return null; const p = sim.ball.owner, h = sim.HU[LOCAL()]; if (!p || !h || p.t !== LOCAL() || h.ctrl !== p || sim.M.phase !== 'live' || sim.M.setTaker === p || sim.M.throwIn === p) return null;
+  if (!sim || !(I.rel.pass || I.rel.through)) return null; const m0 = shownPick(LOCAL(), I); if (m0) return { g: sim.players.indexOf(m0), gk: I.rel.pass ? 1 : 2 }; // 57차: 화면에 표시된 동료가 있으면 그 동료
+  const p = sim.ball.owner, h = sim.HU[LOCAL()]; if (!p || !h || p.t !== LOCAL() || h.ctrl !== p || sim.M.phase !== 'live' || sim.M.setTaker === p || sim.M.throwIn === p) return null;
   const pv = passPreview(sim, p, I), m = I.rel.pass ? pv.short : pv.thru ? pv.thru.m : null; return m ? { g: sim.players.indexOf(m), gk: I.rel.pass ? 1 : 2 } : null;
+}
+/* 보이는 대로 간다(57차): 받을 선수 표시는 흔들리지 않게 붙잡아 그리므로(`render/aim.ts` `holdPick`) 떼는 틱에 새로 고르면 표시와 다른 동료에게 갈 수 있다 —
+   패스·스루 키를 떼는 틱에 화면에 표시된 동료를 받는 선수로 지정한다(온라인 게스트의 지정과 같은 길: `Inp.hintP` → `humanUpdate`의 `hinted`). 표시가 없으면(2D 폴백·세트피스) 전처럼 떼는 순간 고른다 */
+function shownPick(t: number, I: Inp): Player | null {
+  const pk = AIM.pick[t], h = sim ? sim.HU[t] : null, now = performance.now() / 1000; if (!sim || !pk || !h || h.ctrl !== pk.o || now - pk.at > 0.25) return null;
+  const q = holdPick(pk, sim, pk.o, I, now, true); return I.rel.pass ? q.short : q.thru ? q.thru.m : q.short; // 떼는 틱의 입력으로 한 번 더(방금 방향을 돌렸으면 그쪽 동료)
+}
+function localHint() {
+  if (!sim || NET.role === 'guest') return;
+  for (let t = 0; t < 2; t++) { const I = AIM.of(t); if (!I || !(I.rel.pass || I.rel.through) || I.hintP >= 0) continue; const m = shownPick(t, I); if (m) { I.hintP = sim.players.indexOf(m); I.hintK = I.rel.pass ? 1 : 2; I.hintT = 0.25; } }
 }
 window.setInterval(() => { if (NET.role === 'guest' && state === 'play' && sim) { readInput(INP[0], STEP); const m = encodeInput(INP[0], inSt, guestHint(INP[0])); if (m) netSend(m); clearPresses(INP[0]); INP[0].cmd = 0; } }, 1000 / 60);
 
@@ -517,7 +528,7 @@ function runSteps(dt: number) {
   acc += dt * (sim.M.slow > 0 ? 0.35 : 1) * sim.M.tempo * (autoHU ? XT.speed : 1); // 골 직후 슬로우모션 · 경기 템포 · xT 전체 보기(AI 자동)의 속도 배율
   let n = 0;
   while (acc >= STEP && n < 6) {
-    step(sim, STEP); acc -= STEP; n++; drain(sim);
+    localHint(); step(sim, STEP); acc -= STEP; n++; drain(sim);
     if (XT.tb && sim.M.tick % SAMPLE_EVERY === 0) { const b = sim.ball; xtSample(sim.M.tick, b.x, b.y, b.owner ? b.owner.t : (b.lastTouch === 1 ? 1 : 0), sim.M.phase === 'live'); }
     if (NET.role === 'host' && NET.ready && sim.M.tick % 2 === 0 && state === 'play') netSend(makeSnap(sim, perf, R.cam.shake));
     if (state !== 'play') break;

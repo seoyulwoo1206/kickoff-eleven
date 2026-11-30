@@ -219,7 +219,8 @@ export function passTo(s: Sim, p: Player, m: Player, loft: boolean, power = 0, m
 }
 const LOCK = 1.6, TOUCH_OUT = 1.1;
 /** 숏패스가 갈 동료 (없으면 null) */
-export function shortPick(s: Sim, p: Player, ang: number, power = 0, tie = 0.2, sharp = false): Player | null { // tie: 조준에서 이 각(rad) 안은 동점 — 방향키 없이 누른 패스는 넓게(0.4). sharp: 아날로그 스틱(폰·패드) — 벗어난 각을 더 크게 친다
+export const KEEP_S = 0.5, KEEP_T = 0.7; // 화면에 표시 중인 받을 선수에게 주는 가산(57차, 미리보기만 — 비슷한 두 동료 사이에서 표시가 오락가락하지 않게)
+export function shortPick(s: Sim, p: Player, ang: number, power = 0, tie = 0.2, sharp = false, keep: Player | null = null): Player | null { // tie: 조준에서 이 각(rad) 안은 동점 — 방향키 없이 누른 패스는 넓게(0.4). sharp: 아날로그 스틱(폰·패드) — 벗어난 각을 더 크게 친다
   let best: Player | null = null, bs = -1e9;
   const maxD = 22 + power * 14, KA = sharp ? 9 : 6; // 탭은 22m 안의 동료에게만, 길게 누르면 36m까지
   for (const minC of [0.45, 0.1, -1]) { // 조준 방향 안에 없으면 각도를 넓히고, 그래도 없으면 방향에 가장 가까운 동료에게라도 준다
@@ -230,7 +231,7 @@ export function shortPick(s: Sim, p: Player, ang: number, power = 0, tie = 0.2, 
       const dL = angDiff(ang, Math.atan2(dy, dx)), dC = cq > 0.5 ? angDiff(ang, Math.atan2(cy, cx)) : dL, raw = dL * dC <= 0 && Math.abs(dL) + Math.abs(dC) < Math.PI ? 0 : Math.min(Math.abs(dL), Math.abs(dC));
       if (Math.cos(raw) < minC) continue;
       const off = Math.max(0, raw - tie), lock = raw < 0.09 && tie < 0.3 ? LOCK : 0; // 5° 안으로 겨눈 동료는 따로 가산 (가까운 다른 동료·선로 위험에 밀리지 않게)
-      const sc = 4 - off * KA + lock - Math.max(0, q - 13 - power * 20) / 16 - laneRisk(s, p, L, p.t) * 1.2 - (m.role === 'GK' ? 2 : 0) + (m.runT > 0 ? 0.8 : 0) + (m.callT > 0 ? 1.2 : 0) - (nearBlock(s, p, L, p.t) ? 3 : 0) - power * Math.max(0, 8 + power * 16 - q) / 8; // 조준 방향이 먼저: 20° 비껴 선 동료는 조준한 동료보다 12m 가까워야 이긴다 (전엔 ±23°가 동점·30°도 0.23점이라 늘 가까운 동료에게 갔다). 같은 방향이면 탭은 가까운 동료(13m까지 감점 없음), 길게 누르면 먼 동료 — 누른 만큼 가까운 동료를 감점한다(끝까지 누르면 24m 안쪽은 1m당 1/8점; 전엔 가까운 동료 감점이 없어 길게 눌러도 가까운 동료에게 갔다). 코앞 상대 발은 피한다
+      const sc = 4 - off * KA + lock - Math.max(0, q - 13 - power * 20) / 16 - laneRisk(s, p, L, p.t) * 1.2 - (m.role === 'GK' ? 2 : 0) + (m.runT > 0 ? 0.8 : 0) + (m.callT > 0 ? 1.2 : 0) - (nearBlock(s, p, L, p.t) ? 3 : 0) - power * Math.max(0, 8 + power * 16 - q) / 8 + (m === keep ? KEEP_S : 0); // 조준 방향이 먼저: 20° 비껴 선 동료는 조준한 동료보다 12m 가까워야 이긴다 (전엔 ±23°가 동점·30°도 0.23점이라 늘 가까운 동료에게 갔다). 같은 방향이면 탭은 가까운 동료(13m까지 감점 없음), 길게 누르면 먼 동료 — 누른 만큼 가까운 동료를 감점한다(끝까지 누르면 24m 안쪽은 1m당 1/8점; 전엔 가까운 동료 감점이 없어 길게 눌러도 가까운 동료에게 갔다). 코앞 상대 발은 피한다
       if (sc > bs) { bs = sc; best = m; }
     }
     if (best) break;
@@ -271,7 +272,7 @@ export function longPass(s: Sim, p: Player, ang: number, power = 0.5, low = fals
 /** 스루패스: 조준 방향(±12° 보정)으로 공을 차고, 그 공 선로에 가장 먼저 뛰어들 수 있는 동료를 받는 선수로 정한다 */
 export interface ThruPlan { sc: number; m: Player; a: number; v: number; cut: boolean; x: number; y: number; tt: number }
 /** 스루패스가 갈 길을 고르기만 한다 (차지 않는다): 받는 선수 m·방향 a·초기 속도 v·만나는 자리 (x, y)·걸리는 시간 tt. 화면의 미리보기와 실제 킥이 같이 쓴다 */
-export function throughPlan(s: Sim, p: Player, ang: number, power = 0, maxR?: number, o: { only?: Player | null; sharp?: boolean } = {}): ThruPlan | null { // power(51차, 사람 팀): 누른 시간 0~1 — 받는 선수 앞으로 내주는 거리(3 → 11m)·닿는 거리(30 → 44m)·공 속도가 는다. only: 이 동료에게만(온라인 게스트가 고른 선수). maxR: 받는 선수까지 최대 거리 (질주 누른 채면 길게, AI는 30m)
+export function throughPlan(s: Sim, p: Player, ang: number, power = 0, maxR?: number, o: { only?: Player | null; sharp?: boolean; keep?: Player | null } = {}): ThruPlan | null { // power(51차, 사람 팀): 누른 시간 0~1 — 받는 선수 앞으로 내주는 거리(3 → 11m)·닿는 거리(30 → 44m)·공 속도가 는다. only: 이 동료에게만(온라인 게스트가 고른 선수). maxR: 받는 선수까지 최대 거리 (질주 누른 채면 길게, AI는 30m)
   const t = p.t, opps = s.team[1 - t].filter(o => !o.off), line = offsideLine(s, t);
   let best: ThruPlan | null = null; const hu = !!s.HU[t], R = maxR ?? (hu ? 30 + power * 14 : power > 0.5 ? 42 : 32), KW = hu ? WT : 1, Ld = 3 + power * 8, tieT = o.sharp ? 0.09 : 0.2, KT = o.sharp ? 7 : 5;
   const speeds = hu ? (power > 0.5 ? [31, 28, 25, 22, 19, 16] : [28, 25, 22, 19, 16, 13]) : power > 0.5 ? [27, 24, 21, 18, 15] : [24, 21, 18, 15, 12];
@@ -306,7 +307,7 @@ export function throughPlan(s: Sim, p: Player, ang: number, power = 0, maxR?: nu
         let aimS = Math.min((rx * Math.cos(ang) + ry * Math.sin(ang)) / rq, 0.96) / 0.96 * 7, leadS = clamp(lead, -3, 8) / 4;
         if (hu) { const dC = angDiff(ang, Math.atan2(ry, rx)), dF = angDiff(ang, Math.atan2(ry + m.vy * 0.8, rx + m.vx * 0.8)), raw = dC * dF <= 0 && Math.abs(dC) + Math.abs(dF) < Math.PI ? 0 : Math.min(Math.abs(dC), Math.abs(dF)); aimS = 7 - Math.max(0, raw - tieT) * KT + (raw < 0.09 ? LOCK : 0); leadS = 1 - Math.abs(clamp(lead, -3, 14) - Ld) / 4 - power * Math.max(0, 10 + power * 12 - rq) / 8; }
         const sc = Math.min(prog, 22) / 6 + leadS + Math.min(open, 8) / 3 - meet.tt * 0.4 - (cut ? 3 : 0) - Math.max(0, meet.v - VOK - clamp((rq - 12) * FAR, 0, FAR * 12)) / 3.5 - (off ? 0.5 : 0)
-          + Math.max(0, m.vx * ax + m.vy * ay) / 4 - (wx(m.x, t) > line + 1.0 ? 3 : 0) + aimS + (m.runT > 0 ? 1.5 : 0) - (nearBlock(s, p, meet, t) ? 3 : 0) - outSoon; // outSoon: 한 발 늦으면 선 밖으로 나갈 공 (터치라인 2, 골라인 1) // 조준한 동료가 최우선(±16° 안은 동점). 스루는 앞 공간으로: 전진·리드 우대, 조준 방향·침투 중인 동료 우대, 선로를 끊길 공·받을 때 너무 빠른 공 감점
+          + Math.max(0, m.vx * ax + m.vy * ay) / 4 - (wx(m.x, t) > line + 1.0 ? 3 : 0) + aimS + (m.runT > 0 ? 1.5 : 0) - (nearBlock(s, p, meet, t) ? 3 : 0) - outSoon + (o.keep === m ? KEEP_T : 0); // outSoon: 한 발 늦으면 선 밖으로 나갈 공 (터치라인 2, 골라인 1) // 조준한 동료가 최우선(±16° 안은 동점). 스루는 앞 공간으로: 전진·리드 우대, 조준 방향·침투 중인 동료 우대, 선로를 끊길 공·받을 때 너무 빠른 공 감점
         if (!best || sc > best.sc) best = { sc, m, a, v: v0, cut, x: meet.x, y: meet.y, tt: meet.tt };
       }
     }

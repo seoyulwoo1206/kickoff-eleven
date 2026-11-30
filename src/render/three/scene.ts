@@ -13,9 +13,9 @@ import { opts } from '../../options';
 import { displayName, shirtName } from '../../data/squads';
 import { lookOf } from '../../data/looks';
 import type { Kit } from '../../data/teams';
-import { backTarget, passPreview } from '../../sim/human';
-import { setPreview, landSpot, type ThruPlan } from '../../sim/ball';
-import { AIM } from '../aim';
+import { backTarget } from '../../sim/human';
+import { setPreview, landSpot } from '../../sim/ball';
+import { AIM, holdPick, fadePick } from '../aim';
 import { XT, drawMap } from '../../xt/view';
 
 interface Puff { sp: THREE.Sprite; vx: number; vz: number; life: number; t: number; }
@@ -40,7 +40,7 @@ export class ThreeRenderer implements IRenderer {
   private celeCam = false; // 세리머니 클로즈업 중
   private elev = 0.5; // 중계 카메라가 내려다보는 각 (rad) — `setElev`, opts.camH
   private refs: Ref[] = []; private refCard = { t: 0, who: null as Player | null, x: 0, y: 0 }; /* 카드: 남은 시간·받는 선수·그 자리(퇴장이면 선수가 바로 빠지므로 마지막으로 그린 자리) */ private refFlag = [0, 0]; private cardMat = new THREE.MeshBasicMaterial({ color: 0xffd400, side: THREE.DoubleSide });
-  private airB = 0; /* 띄운 공: 카메라를 떨어질 자리 쪽으로 옮기는 정도 */ private pv: ({ o: Player; n: number; short: Player | null; thru: ThruPlan | null } | null)[] = [null, null]; /* 받을 선수 미리보기 (팀별, 2프레임마다 다시 계산) */
+  private airB = 0; /* 띄운 공: 카메라를 떨어질 자리 쪽으로 옮기는 정도 */ private pvN = [0, 0]; private pvAt = 0; /* 받을 선수 미리보기 (`AIM.pick`, 팀별로 2프레임마다 다시 고른다) */
   private drib = { x: 0, y: 0 }; /* 드리블 터치로 공을 그릴 때 더하는 어긋남(m) */ private frames: Frame[] = []; private goalAt = -1; private replay = false; private replayT = 0; private pose: PoseState[] = []; private rBall = { x: 0, y: 0, z: 0, vx: 0, vy: 0, owner: null as Player | null };
   constructor(public cv: HTMLCanvasElement, private insetEl: HTMLElement, private ovCv: HTMLCanvasElement, quality: Quality) {
     this.gl = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
@@ -175,7 +175,7 @@ export class ThreeRenderer implements IRenderer {
     const cam = this.cam, ball = sim?.ball;
     const zt = sim && sim.M.phase === 'goal' ? 1.3 : sim && ball && ball.isShot && !ball.owner ? 1.08 : 1;
     cam.z += (zt - cam.z) * (1 - Math.pow(zt > cam.z ? 0.03 : 0.3, dtR));
-    const aspect = this.cw / Math.max(1, this.ch);
+    const aspect = Math.max(0.25, this.cw / Math.max(1, this.ch)); // 57차: 캔버스 크기가 0인 프레임(창을 접거나 돌리는 순간)이 한 번 끼면 aspect 0 → 거리 무한대 → cam.y가 NaN으로 굳어 화면이 계속 까맸다
     // 시야: 기본 폭 × 시야 배율(view). 공이 중원에 있을 땐 10% 더 넓게(전개를 본다), 골 앞에선 원래대로
     const midT = sim && ball && sim.M.phase !== 'goal' ? 1 - clamp((Math.abs(ball.x - CX) - 18) / 22, 0, 1) : 0; this.wide += (midT - this.wide) * (1 - Math.pow(0.35, dtR));
     // 코너킥: 차기 전엔 코너와 박스가 한 화면에 들어오게 넓히고 박스 쪽을 본다 (전엔 공만 비춰 박스 안 동료가 안 보였다). 차고 나면 1초쯤에 걸쳐 원래대로
@@ -203,7 +203,7 @@ export class ThreeRenderer implements IRenderer {
       if (ax > tx + hw) tx = ax - hw; if (ax < tx - hw) tx = ax + hw; if (ball.x > tx + hw) tx = ball.x - hw; if (ball.x < tx - hw) tx = ball.x + hw;
     }
     tx = clamp(tx, VW / 2 - 9, W - VW / 2 + 9); ty = clamp(ty, vh / 2 - 12, H - near + 1.5);
-    const k = 1 - Math.pow(0.004, dtR); cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k;
+    const k = 1 - Math.pow(0.004, dtR); cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k; if (!Number.isFinite(cam.x)) cam.x = CX; if (!Number.isFinite(cam.y)) cam.y = CY;
     let px: number, py: number, pz: number, lx = cam.x, ly = 0, lz = cam.y;
     const h = sim?.HU[0]?.ctrl ?? null;
     const sc = sim && !sim.M.so ? sim.M.scorer : null;
@@ -315,14 +315,17 @@ export class ThreeRenderer implements IRenderer {
     // 받을 선수 표시(51차): 지금 패스를 누르면 받을 동료 머리 위에 빈 세모(청록 — 패스 키를 누르는 동안 채워짐), 스루패스가 닿을 자리에 땅 위 고리(노랑 — 스루 키를 누르는 동안 굵게, 누른 만큼 멀어진다).
     // 실제 킥과 같은 식(`passPreview`)이고 온라인 게스트는 자기 화면 기준 — 그 선수를 호스트에 같이 보낸다
     const ring = (x: number, y: number, r: number) => { ctx.beginPath(); for (let k = 0; k <= 18; k++) { const an = k / 18 * Math.PI * 2, a = this.toScreen(x + Math.cos(an) * r, y + Math.sin(an) * r, 0.03); if (k) ctx.lineTo(a.x, a.y); else ctx.moveTo(a.x, a.y); } };
-    if (M.phase === 'live' && !M.so) for (const h of HU) {
-      const I = h ? AIM.of(h.t) : null, o = ball.owner ?? (h && h.ctrl && ball.passTarget === h.ctrl ? h.ctrl : null); /* 52차: 나한테 오는 패스 동안에도 — 미리 누른 패스(원터치)가 누구에게 갈지 */ if (!h || !I || !o || o.t !== h.t || h.ctrl !== o || o.off || M.setTaker === o || M.throwIn === o || M.dead === o) { if (h) this.pv[h.t] = null; continue; }
-      let pv = this.pv[h.t]; if (!pv || pv.o !== o || ++pv.n >= 2) { const q = passPreview(sim, o, I); pv = this.pv[h.t] = { o, n: 0, short: q.short, thru: q.thru }; }
-      const th = pv.thru && !pv.thru.cut ? pv.thru : null;
-      if (th) { const hold = I.down.through, c = this.toScreen(th.x, th.y, 0.03); if (c.on) { ctx.globalAlpha = hold ? 0.95 : 0.5; ctx.strokeStyle = 'rgba(9,17,27,.55)'; ctx.lineWidth = hold ? 5 : 3.5; ring(th.x, th.y, 1.05); ctx.stroke(); ctx.strokeStyle = '#ffd166'; ctx.lineWidth = hold ? 3 : 1.8; ring(th.x, th.y, 1.05); ctx.stroke();
-        if (hold) { const b = this.toScreen(ball.x, ball.y, 0.03); ctx.setLineDash([4, 6]); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.stroke(); ctx.setLineDash([]); } ctx.globalAlpha = 1; } }
-      const sm = pv.short ?? (pv.thru && pv.thru.cut ? pv.thru.m : null);
-      if (sm && !sm.off) { const a = this.toScreen(sm.x, sm.y, 2.05); if (a.on) { const on = I.down.pass, k = on ? 1.25 : 1, y0 = a.y - 18; /* 이름표(머리 위 15px) 바로 위 */ ctx.globalAlpha = on ? 1 : 0.9; ctx.beginPath(); ctx.moveTo(a.x, y0); ctx.lineTo(a.x - 6 * k, y0 - 9 * k); ctx.lineTo(a.x + 6 * k, y0 - 9 * k); ctx.closePath(); ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(9,17,27,.8)'; ctx.lineWidth = 3.5; ctx.stroke(); ctx.fillStyle = on ? '#ffffff' : '#5fd8ff'; ctx.fill(); ctx.strokeStyle = '#5fd8ff'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.globalAlpha = 1; } }
+    const pvNow = performance.now() / 1000, pvDt = clamp(pvNow - this.pvAt, 0, 0.1); this.pvAt = pvNow;
+    if (M.phase !== 'live' || M.so) AIM.pick[0] = AIM.pick[1] = null;
+    else for (const h of HU) {
+      const I = h ? AIM.of(h.t) : null, o = ball.owner ?? (h && h.ctrl && ball.passTarget === h.ctrl ? h.ctrl : null); /* 52차: 나한테 오는 패스 동안에도 — 미리 누른 패스(원터치)가 누구에게 갈지 */ if (!h || !I || !o || o.t !== h.t || h.ctrl !== o || o.off || M.setTaker === o || M.throwIn === o || M.dead === o) { if (h) AIM.pick[h.t] = null; continue; }
+      // 57차: 2프레임마다 새로 고른 대로 그리면 비슷한 두 동료 사이에서 표시가 초에 몇 번씩 오갔다 — `holdPick`이 붙잡고(바뀐 답이 0.3초 이어져야 바꿈) `fadePick`이 0.3초에 걸쳐 진하게 한다. 키를 떼면 여기 표시된 동료에게 간다(`main.ts` `localHint`)
+      let pv = AIM.pick[h.t]; if (!pv || pv.o !== o || pvNow - pv.at > 0.3 || ++this.pvN[h.t] >= 2) { pv = AIM.pick[h.t] = holdPick(pv, sim, o, I, pvNow); this.pvN[h.t] = 0; }
+      fadePick(pv, pvDt, I);
+      if (pv.tA > 0.02) { const hold = I.down.through, th = { x: pv.rx, y: pv.ry }, c = this.toScreen(th.x, th.y, 0.03); if (c.on) { ctx.globalAlpha = (hold ? 0.95 : 0.5) * pv.tA; ctx.strokeStyle = 'rgba(9,17,27,.55)'; ctx.lineWidth = hold ? 5 : 3.5; ring(th.x, th.y, 1.05); ctx.stroke(); ctx.strokeStyle = '#ffd166'; ctx.lineWidth = hold ? 3 : 1.8; ring(th.x, th.y, 1.05); ctx.stroke();
+        if (hold && pv.thru) { const b = this.toScreen(ball.x, ball.y, 0.03); ctx.setLineDash([4, 6]); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.stroke(); ctx.setLineDash([]); } ctx.globalAlpha = 1; } }
+      const sm = pv.short;
+      if (sm && !sm.off && pv.sA > 0.02) { const a = this.toScreen(sm.x, sm.y, 2.05); if (a.on) { const on = I.down.pass, k = on ? 1.25 : 1, y0 = a.y - 18; /* 이름표(머리 위 15px) 바로 위 */ ctx.globalAlpha = (on ? 1 : 0.9) * pv.sA; ctx.beginPath(); ctx.moveTo(a.x, y0); ctx.lineTo(a.x - 6 * k, y0 - 9 * k); ctx.lineTo(a.x + 6 * k, y0 - 9 * k); ctx.closePath(); ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(9,17,27,.8)'; ctx.lineWidth = 3.5; ctx.stroke(); ctx.fillStyle = on ? '#ffffff' : '#5fd8ff'; ctx.fill(); ctx.strokeStyle = '#5fd8ff'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.globalAlpha = 1; } }
     }
     // 낙하지점(51차): 띄운 공(슛 제외)이 머리 높이로 내려오는 자리에 고리 — 공이 다가올수록 좁아진다. 가운데 점은 땅에 닿는 자리
     { const ls = M.phase === 'live' || M.phase === 'setpiece' ? landSpot(ball) : null;
