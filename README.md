@@ -79,6 +79,17 @@ npm run dev
 
 표는 연구에서 뽑은 `xt_tables.json`을 `public/xt/`에 두면 읽습니다(없으면 버튼이 보이지 않습니다). 개발 중에는 `npx tsx tools/xt-placeholder.ts`로 형식만 같은 임시 표를 만들어 `npm run dev`에서 볼 수 있습니다 — 연구 값이 아닙니다.
 
+## 해설 음성
+해설은 미리 만들어 둔 음성 클립(`public/voice/`, 약 27.4MB — 경기마다 문구 묶음과 두 팀의 이름 묶음만 받는다)을 이어 붙여 말한다. 문구는 `src/cmt/phrases.ts`, 선수·팀 이름은 선수단 데이터에서 온다.
+문구를 고치거나 선수단을 바꾸면 다시 만든다(이미 받은 소리는 `dev/voice/cache/`에 남아 바뀐 것만 새로 받는다):
+
+```
+npx tsx tools/voice-list.ts                 # 만들 클립 목록 → dev/voice/list.json
+python tools/voice-gen.py [--only KOR,cas]  # 음성 생성 + public/voice/ 묶음 (edge-tts·ffmpeg 필요: pip install edge-tts)
+```
+
+목소리는 Microsoft Edge의 신경망 한국어 음성(캐스터 InJoon·해설위원 Hyunsu)이고, 생성할 때 문구 글자만 Microsoft 서버로 보낸다. 클립을 못 받으면(오프라인 등) 기기의 한국어 목소리로 자막을 읽는다.
+
 ## 배포 (GitHub Pages)
 
 **플레이 주소: https://seoyulwoo1206.github.io/kickoff-eleven/** (저장소: https://github.com/seoyulwoo1206/kickoff-eleven)

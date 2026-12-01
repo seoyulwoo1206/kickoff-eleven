@@ -31,7 +31,7 @@ import { applySquadStrength, squadOf, displayName, aliasOf } from './data/squads
 import { RatingTracker, rate, fallbackXt } from './rating';
 import { pitchHtml, tokHtml, halfPos, fullPos, type Tok } from './ui/pitch';
 import { lookOf } from './data/looks';
-import { CMT, CMT_NAME, cmt, cmtTick, cmtStop, cmtCtx, cmtReset, cmtVoiceInfo, cmtVoiceSet, cmtSample } from './commentary';
+import { CMT, CMT_NAME, cmt, cmtTick, cmtStop, cmtCtx, cmtReset, cmtTeams, cmtVoiceInfo, cmtVoiceSet, cmtSample } from './commentary';
 import { xtAt, has as xtHas } from './xt/table';
 import { defaultTactics, applyFormation, LINE_NAMES, STYLE_NAMES, PRESS_NAMES, type Tactics, type Style } from './sim/tactics';
 import { substitute } from './sim/rules';
@@ -114,7 +114,7 @@ function startMatch(cfg?: StartCfg) {
   resetXt(); autoHU = null;
   { const tb = XT.tb, pt = XT.part, md = XT.model, T = XT.T; // 평점: 연구 xT 표가 있으면 그 값으로, 없으면 거리 기반 어림값
     rat = NET.role === 'guest' ? null : new RatingTracker(tb && xtHas(tb, pt, md, T) ? (x, y, t) => xtAt(tb, pt, md, T, x, y, t) : fallbackXt); ratRoster(); subPick = null; subMsg = ''; }
-  cmtReset(); cmtChain.t = -1; cmtTeam = -1; cmtStars = sim ? [0, 1].map(t => { const ps = sim!.team[t].filter(q => q.role !== 'GK' && !q.off); return ps.length ? displayName(ps.reduce((x, y) => (y.ovr > x.ovr ? y : x)), opts.names) : ''; }) as [string, string] : ['', ''];
+  cmtReset(); cmtTeams(sim ? [sim.M.teams[0].code, sim.M.teams[1].code] : ['', '']); cmtChain.t = -1; cmtTeam = -1; cmtStars = sim ? [0, 1].map(t => { const ps = sim!.team[t].filter(q => q.role !== 'GK' && !q.off); return ps.length ? displayName(ps.reduce((x, y) => (y.ovr > x.ovr ? y : x)), opts.names) : ''; }) as [string, string] : ['', ''];
   introT = (net || opts.mode === 'pk') ? 0 : INTRO_LEN; if (introT > 0) R.setCamMode?.('intro');
   renderPauseTactics();
   if (NET.role === 'guest') { snapBuf.buf = []; snapBuf.off = null; }

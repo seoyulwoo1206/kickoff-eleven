@@ -4,6 +4,8 @@ import type { SfxType } from './sim/types';
 let AC: AudioContext | null = null;
 let crowd: { src: AudioBufferSourceNode; g: GainNode; lfo: OscillatorNode } | null = null;
 export const audio = { on: true };
+/** 다른 모듈(해설 음성 `voice.ts`)이 같은 오디오 컨텍스트에 소리를 낼 때 — 아직 없으면 null(첫 입력 뒤 `ensureAudio`가 만든다) */
+export const audioCtx = () => AC;
 export function ensureAudio() {
   if (!AC) { try { AC = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)(); } catch { /* 오디오 없음 */ } }
   if (AC && AC.state === 'suspended') AC.resume();
