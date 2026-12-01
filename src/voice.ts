@@ -7,8 +7,11 @@ import { audioCtx } from './audio';
 
 interface Pack { buf: ArrayBuffer; idx: Record<string, [number, number]>; base: number }
 const BASE = './voice/', GAP = 0.05, PAUSE = 0.34, GAIN = 0.95;
+/** 음성 묶음이 배포본에 있는가. 59차: Edge 음성으로 만든 묶음은 '글 읽어 주는 AI 같다'는 피드백으로 뺐다 — false면 받으러 가지 않고 failed(기기 목소리)로 둔다.
+    더 나은 목소리로 `public/voice/`를 다시 만들면 true로 */
+const PACKS = false;
 const packs = new Map<string, Pack | null>(), loading = new Map<string, Promise<Pack | null>>();
-let state: 'idle' | 'loading' | 'ready' | 'failed' = 'idle', teams: [string, string] = ['', ''];
+let state: 'idle' | 'loading' | 'ready' | 'failed' = PACKS ? 'idle' : 'failed', teams: [string, string] = ['', ''];
 /** 준비 상태: ready면 클립으로 말한다. failed면 받지 못한 것(오프라인 등) — 기기 목소리로 대신한다 */
 export const voiceState = () => state;
 
@@ -23,7 +26,7 @@ function fetchPack(name: string): Promise<Pack | null> {
 }
 /** 경기를 시작할 때: 문구 묶음(처음 한 번)과 두 팀의 이름 묶음을 받는다. 실패했던 묶음은 다시 받아 본다 */
 export function voiceLoad(codes: [string, string]) {
-  teams = codes;
+  teams = codes; if (!PACKS) return;
   for (const k of [...packs.keys()]) if (packs.get(k) === null || (k.startsWith('t/') && k !== 't/' + codes[0] && k !== 't/' + codes[1])) packs.delete(k); // 지난 경기의 팀 묶음은 버린다
   if (state !== 'ready') { state = 'loading'; void Promise.all([fetchPack('cas'), fetchPack('pun')]).then(([a, b]) => { state = a && b ? 'ready' : 'failed'; }); }
   for (const c of codes) if (c) void fetchPack('t/' + c);
