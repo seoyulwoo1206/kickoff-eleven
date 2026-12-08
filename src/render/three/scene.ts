@@ -23,6 +23,7 @@ const SUN_L = Math.hypot(30, 95, 45); // 해 방향 벡터 길이
 const REF_KIT = { pat: 'solid', c1: '#17191c', c2: '#e8d21d', sh: '#17191c', gk: '#17191c' } as const;
 interface Ref { m: PlayerModel; st: PoseState; kind: number; item: THREE.Object3D; } // kind 0 주심, 1 먼 쪽 부심(오른쪽 절반), 2 가까운 쪽 부심(왼쪽 절반)
 const PF = 17, BF = 6; // 리플레이 프레임: 선수당 17값, 공 6값
+const VIEW_UP = 0.08; // 가로 폰에서 그림을 위로 올리는 양(화면 높이 비율, 61차)
 const CELE_T = 2.7; // 골 뒤 세리머니 클로즈업 길이(초). 그 뒤 리플레이 — match.ts goal()의 phaseT와 맞출 것
 interface Frame { t: number; P: Float32Array; B: Float32Array; }
 export class ThreeRenderer implements IRenderer {
@@ -63,7 +64,8 @@ export class ThreeRenderer implements IRenderer {
   }
   setQuality(q: Quality) {
     this.quality = q;
-    this.dpr = Math.min(window.devicePixelRatio || 1, q === 'high' ? 2 : q === 'mid' ? 1.5 : 1); this.scale = 1; this.gl.setPixelRatio(this.dpr);
+    // 61차: 중 1.5 → 2·저 1 → 1.5 — 화면 배율 3인 폰에서 가로세로 절반~1/3로만 그려 뿌옇게 보였다. 화질 단계는 그림자·관중만 가르고 해상도는 따로
+    this.dpr = Math.min(window.devicePixelRatio || 1, q === 'low' ? 1.5 : 2); this.scale = 1; this.gl.setPixelRatio(this.dpr);
     const shadows = q !== 'low'; this.gl.shadowMap.enabled = shadows; this.sun.castShadow = shadows;
     const sz = q === 'high' ? 2048 : 1024; if (this.sun.shadow.mapSize.width !== sz) { this.sun.shadow.mapSize.set(sz, sz); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; } }
     if (this.stadium) { this.scene.remove(this.stadium.group); }
@@ -73,13 +75,14 @@ export class ThreeRenderer implements IRenderer {
   }
   /** 해상도 배율(56차, 자동 화질 조절용): 그리는 픽셀 수만 줄인다(화면 크기·글자 오버레이는 그대로). 화질을 바꾸면 1로 돌아간다 */
   setScale(k: number) { this.scale = clamp(k, 0.5, 1); this.gl.setPixelRatio(this.dpr * this.scale); }
+  private vOff = -1; // 지금 걸린 화면 올림(`VIEW_UP`) — 크기가 바뀌면 다시 건다
   setView(v: number) { this.view = clamp(v, 1, 2.4); }
   setElev(v: number) { this.elev = clamp(v, 0.3, 1.0); }
   setCamMode(m: CamMode) { this.mode = m; if (m === 'intro') { this.camPos.set(CX + 40, 36, CY + 88); this.camLook.set(CX, 1, CY); } }
   resize() {
     const r = this.cv.getBoundingClientRect(); this.cw = r.width; this.ch = r.height;
     this.gl.setSize(this.cw, this.ch, false); this.camera.aspect = this.cw / this.ch; this.camera.updateProjectionMatrix();
-    const od = Math.min(window.devicePixelRatio || 1, window.matchMedia?.('(pointer: coarse)').matches ? 1.5 : 2); this.ovCv.width = Math.round(this.cw * od); this.ovCv.height = Math.round(this.ch * od); this.ov.setTransform(od, 0, 0, od, 0, 0);
+    const od = Math.min(window.devicePixelRatio || 1, 2); this.vOff = -1; this.ovCv.width = Math.round(this.cw * od); this.ovCv.height = Math.round(this.ch * od); this.ov.setTransform(od, 0, 0, od, 0, 0);
     const cs = getComputedStyle(this.insetEl);
     this.ins = { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
   }
@@ -196,13 +199,16 @@ export class ThreeRenderer implements IRenderer {
     }
     const vh = VW / aspect * 1.5;
     // 카메라는 비스듬히 내려다보므로 화면 아래쪽(가까운 터치라인)은 조준점에서 가까운 거리까지만 보인다 → 아래 여유를 따로 계산
-    const hf = this.camera.fov * Math.PI / 360, hc = Math.sin(this.elev) * L + 2, dh = Math.cos(this.elev) * L, near = Math.max(4, dh - hc / Math.tan(this.elev + hf));
+    // 가로 폰(61차): 아래쪽 양옆을 조이스틱·버튼이 덮으므로 그림을 화면 높이의 `VIEW_UP`만큼 위로 올려 공 높이의 선수가 버튼 위로 오게 한다 (투영만 옮김 — 원근은 그대로)
+    const up = sim && this.mode === 'tv' && this.cw > this.ch && document.body.classList.contains('touch') ? VIEW_UP : 0; let vo = 0;
+    const hf = this.camera.fov * Math.PI / 360, hc = Math.sin(this.elev) * L + 2, dh = Math.cos(this.elev) * L, near = Math.max(4, dh - hc / Math.tan(this.elev + Math.atan(Math.tan(hf) * (1 + 2 * up))));
     if (sim && ball && sim.M.setTaker && sim.M.setAim && ball.owner === sim.M.setTaker) { // 세트피스 조준: 조준점이 화면 안에 들어오게 조준점 쪽으로 옮긴다 (공이 화면 밖으로 나가지는 않게)
       const ax = sim.M.aimX, ay = sim.M.aimY, hw = VW / 2 - 6, up = vh / 2 - 8, dn = near - 4;
       if (ay > ty + dn) ty = ay - dn; if (ay < ty - up) ty = ay + up; if (ball.y < ty - up) ty = ball.y + up; if (ball.y > ty + dn) ty = ball.y - dn;
       if (ax > tx + hw) tx = ax - hw; if (ax < tx - hw) tx = ax + hw; if (ball.x > tx + hw) tx = ball.x - hw; if (ball.x < tx - hw) tx = ball.x + hw;
     }
-    tx = clamp(tx, VW / 2 - 9, W - VW / 2 + 9); ty = clamp(ty, vh / 2 - 12, H - near + 1.5);
+    const farOf = (a: number) => hc / Math.tan(Math.max(0.05, this.elev - a)) - dh, dFar = up ? farOf(hf) - farOf(Math.atan(Math.tan(hf) * (1 - 2 * up))) : 0; // 그림을 올린 만큼 화면 위쪽(먼 터치라인 쪽)이 덜 보인다 → 조준점이 그만큼 더 올라가게
+    tx = clamp(tx, VW / 2 - 9, W - VW / 2 + 9); ty = clamp(ty, vh / 2 - 12 - dFar, H - near + 1.5);
     const k = 1 - Math.pow(0.004, dtR); cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k; if (!Number.isFinite(cam.x)) cam.x = CX; if (!Number.isFinite(cam.y)) cam.y = CY;
     let px: number, py: number, pz: number, lx = cam.x, ly = 0, lz = cam.y;
     const h = sim?.HU[0]?.ctrl ?? null;
@@ -223,8 +229,9 @@ export class ThreeRenderer implements IRenderer {
     } else if (this.mode === 'top') {
       px = cam.x; py = L * 1.7; pz = cam.y + 10; this.camPos.set(px, py, pz); this.camLook.set(lx, 0, lz);
     } else {
-      px = cam.x; py = Math.sin(this.elev) * L + 2; pz = cam.y + Math.cos(this.elev) * L; this.camPos.set(px, py, pz); this.camLook.set(lx, 0.6, lz);
+      px = cam.x; py = Math.sin(this.elev) * L + 2; pz = cam.y + Math.cos(this.elev) * L; this.camPos.set(px, py, pz); this.camLook.set(lx, 0.6, lz); vo = up;
     }
+    if (vo !== this.vOff && this.cw > 0 && this.ch > 0) { this.vOff = vo; if (vo) this.camera.setViewOffset(this.cw, this.ch, 0, vo * this.ch, this.cw, this.ch); else this.camera.clearViewOffset(); }
     cam.shake = Math.max(0, cam.shake - dtR); const sh = cam.shake;
     this.shk.x = sh > 0 ? (Math.random() - 0.5) * sh * 14 : 0; this.shk.y = sh > 0 ? (Math.random() - 0.5) * sh * 10 : 0;
     this.camera.position.copy(this.camPos); if (sh > 0) { this.camera.position.x += this.shk.x * 0.02; this.camera.position.y += this.shk.y * 0.02; }
@@ -392,7 +399,7 @@ export class ThreeRenderer implements IRenderer {
     // 미니맵 (코너킥 시점에선 박스가 다 보이므로 숨긴다 — 먼 쪽 코너의 키커를 가린다)
     if (this.spB > 0.5) return;
     const mk = miniScale(cw, ch, 0.22, 0.8, 1.6), ds = Math.min(1, mk / 1.3), mw = W * mk, mh = H * mk, mp = miniPos(cw, ch, mw, mh, ins), mx0 = mp.x, my0 = mp.y;
-    ctx.fillStyle = 'rgba(9,17,27,.62)'; ctx.fillRect(mx0 - 3, my0 - 3, mw + 6, mh + 6); if (XT.on && !XT.all && XT.map) drawMap(ctx, mx0, my0, mw, mh, XT.mapTeam, 0.85); /* xT 구역 지도 (공 가진 팀의 공격 방향) */ ctx.strokeStyle = 'rgba(238,243,234,.35)'; ctx.lineWidth = 1; ctx.strokeRect(mx0, my0, mw, mh);
+    ctx.fillStyle = cw > ch && document.body.classList.contains('touch') ? 'rgba(9,17,27,.36)' : 'rgba(9,17,27,.62)'; /* 가로 폰에선 경기장 위(아래 가운데)에 놓이므로 바탕을 옅게(61차) */ ctx.fillRect(mx0 - 3, my0 - 3, mw + 6, mh + 6); if (XT.on && !XT.all && XT.map) drawMap(ctx, mx0, my0, mw, mh, XT.mapTeam, 0.85); /* xT 구역 지도 (공 가진 팀의 공격 방향) */ ctx.strokeStyle = 'rgba(238,243,234,.35)'; ctx.lineWidth = 1; ctx.strokeRect(mx0, my0, mw, mh);
     ctx.beginPath(); ctx.moveTo(mx0 + mw / 2, my0); ctx.lineTo(mx0 + mw / 2, my0 + mh); ctx.stroke();
     for (const p of players) { const kit = M.kit[p.t]; ctx.fillStyle = p.role === 'GK' ? kit.gk : kit.c1; const hh = HU.find(h => h && h.ctrl === p); ctx.beginPath(); ctx.arc(mx0 + p.x * mk, my0 + p.y * mk, (hh ? 3.2 : 2.3) * ds, 0, 7); ctx.fill(); if (hh) { ctx.strokeStyle = hh.col; ctx.lineWidth = 1.5; ctx.stroke(); } }
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(mx0 + ball.x * mk, my0 + ball.y * mk, 2 * ds, 0, 7); ctx.fill();

@@ -133,7 +133,7 @@ kbd{font-family:var(--f-num);font-weight:600;font-size:12px;border:1px solid var
 /* 왼쪽 반 화면 어디든 누르면 그 자리에 아날로그 조이스틱이 뜬다 */
 #stickArea{position:absolute;left:0;top:0;width:55%;height:100%;pointer-events:auto;touch-action:none}
 #skillArea{position:absolute;left:55%;top:0;width:45%;height:100%;pointer-events:auto;touch-action:none}
-.tbtns{z-index:1;transform:scale(var(--btn-scale,1));transform-origin:bottom right}
+.tbtns{z-index:1;transform:scale(calc(var(--btn-scale,1) * var(--btn-fit,1)));transform-origin:bottom right}
 .tb{opacity:var(--btn-alpha,.75)}
 #stick.sprint .base{border-color:var(--amber);box-shadow:0 0 14px rgba(255,182,39,.5)}
 .touchonly{display:none}
@@ -168,17 +168,20 @@ body.touch .help .ph{order:-1}
 .htstats{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6;background:var(--panel);border:1px solid var(--rule);border-radius:14px;padding:18px 24px;display:grid;gap:12px;min-width:280px;max-width:92vw;pointer-events:none}
 /* 조이스틱은 쉬는 동안에도 왼쪽 아래 제자리에 보인다(.rest, 흐리게). 누르면 누른 자리로 옮겨 온다 (`touch.ts`가 left/top을 넣었다 뺀다) */
 #stick{position:absolute;left:calc(env(safe-area-inset-left,0px) + 104px);bottom:calc(env(safe-area-inset-bottom,0px) + 104px);width:0;height:0;pointer-events:none;transition:opacity .15s}
-#stick.rest{opacity:.5}
+#stick.rest{opacity:.4}#stick.rest .base{background:none}#stick.rest .knob{background:rgba(238,243,234,.4);box-shadow:none} /* 61차: 쉬는 동안엔 테두리와 옅은 손잡이만 — 전엔 흰 원이 선수를 가렸다 */
 #stick .base{position:absolute;left:-64px;top:-64px;width:128px;height:128px;border-radius:50%;border:2px solid rgba(238,243,234,.4);background:radial-gradient(circle,rgba(9,17,27,.2) 0 44%,rgba(9,17,27,.42) 46% 100%)}
 #stick .knob{position:absolute;left:-28px;top:-28px;width:56px;height:56px;border-radius:50%;background:rgba(238,243,234,.85);box-shadow:0 2px 10px rgba(0,0,0,.4)}
 .tbtns{position:absolute;right:max(16px,calc(env(safe-area-inset-right,0px) + 10px));bottom:calc(env(safe-area-inset-bottom,0px) + 20px);width:200px;height:180px}
 /* 42차: 버튼마다 색 테두리(패스 청록·스루 노랑·슛 빨강·질주 초록) + 어두운 반투명 바탕 — FC(FIFA) 모바일 화면을 참고 */
-.tb{position:absolute;border-radius:50%;border:3px solid var(--ring,rgba(238,243,234,.5));background:radial-gradient(circle at 50% 42%,rgba(26,40,50,.5),rgba(7,13,20,.6));box-shadow:0 0 12px -3px var(--ring,transparent),inset 0 0 14px -5px var(--ring,transparent);text-shadow:0 1px 3px rgba(0,0,0,.95),0 0 6px rgba(0,0,0,.6);font-weight:700;pointer-events:auto;touch-action:none;display:grid;place-items:center;font-size:15px;padding:0}
+/* 61차: 바탕을 거의 비우고(어둡기 .5~.6 → .1~.2) 테두리를 얇게 — 버튼 밑의 선수·골문이 비쳐 보이게. 눌렀을 때만 색으로 채운다 */
+.tb{position:absolute;border-radius:50%;border:2px solid var(--ring,rgba(238,243,234,.5));background:radial-gradient(circle at 50% 42%,rgba(26,40,50,.1),rgba(7,13,20,.2));box-shadow:0 0 9px -4px var(--ring,transparent);text-shadow:0 1px 3px rgba(0,0,0,.95),0 0 6px rgba(0,0,0,.6);font-weight:700;pointer-events:auto;touch-action:none;display:grid;place-items:center;font-size:15px;padding:0}
 .tb.down{background:var(--ring,var(--amber));color:#06121a;text-shadow:none;box-shadow:0 0 16px -2px var(--ring,transparent)}
 #bA{--ring:#35c8dc}#bD{--ring:#e3c544}#bB{--ring:#e5534a}#bC{--ring:#49cc6a}
 .tbtns{width:210px;height:200px}
 /* 버튼 4개(41차, FC 모바일 식): 질주가 모서리, 패스·스루·슛이 왼쪽 아래 → 위로 둘러싼다 */
 #bC{width:88px;height:88px;right:0;bottom:0;font-size:16px}#bA{width:68px;height:68px;right:101px;bottom:7px}#bD{width:68px;height:68px;right:76px;bottom:78px}#bB{width:68px;height:68px;right:6px;bottom:106px}
+/* 61차: 가로 폰(낮은 화면)에선 묶음을 0.88배로 줄이고 모서리에 붙인다 — 화면 높이의 절반 넘게 덮고 있었다 */
+@media (orientation:landscape) and (max-height:430px){:root{--btn-fit:.88}.tbtns{right:max(10px,calc(env(safe-area-inset-right,0px) + 6px));bottom:calc(env(safe-area-inset-bottom,0px) + 10px)}#stick{left:calc(env(safe-area-inset-left,0px) + 92px);bottom:calc(env(safe-area-inset-bottom,0px) + 88px)}}
 /* 밀기 안내: 버튼 위·아래 작은 글자(data-up/dn — `hud.ts`), 밀어서 고른 동작은 테두리 강조 */
 .tb::before,.tb::after{position:absolute;left:0;right:0;text-align:center;font-size:9px;font-weight:800;line-height:1;opacity:0;white-space:nowrap;pointer-events:none;text-shadow:none}
 .tb.down::before,.tb.down::after{opacity:.9} /* 밀기 안내는 버튼을 누르고 있는 동안만 (평소엔 글자 하나만 — 깔끔하게) */

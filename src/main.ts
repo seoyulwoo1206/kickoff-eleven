@@ -558,25 +558,24 @@ function frame(ts: number) {
   if (XT.on && sim && state !== 'menu' && xtFrame++ % 4 === 0) $('xtNow').textContent = renderPanel($('xtGraph') as HTMLCanvasElement, $('xtMap') as HTMLCanvasElement, sim.M.tick, [sim.M.teams[0].code, sim.M.teams[1].code], sim.ball);
   if (rawDt < 0.2 && document.visibilityState === 'visible') autoQuality(dt);
 }
-/* 자동 화질 조절(56차 — 전엔 28fps 아래로 3초여야 화질을 내려, 폰에서 35~50fps로 끊기는 동안은 아무것도 안 했다).
+/* 자동 화질 조절(56차, 61차에 순서를 바꿈 — 전엔 해상도부터 0.7배까지 내리고 '저'는 화면 배율 1이라, 배율 3인 폰에서 가로세로 1/3~1/4로 그려 뿌옇다는 피드백).
    경기 중 fps가 50 아래로 2.5초 이어지면 한 칸 내린다(올리지는 않는다 — 경기 중 오락가락하지 않게):
-   ① 해상도 배율 1 → 0.85 → 0.7 (`R.setScale`, 저장 안 함) ② 그래도 낮으면 화질 한 단계(배율은 1로, 저장).
-   내린 뒤 fps가 10% 넘게 안 오르면: 해상도였다면 그리기 호출이 병목이니 배율을 되돌리고 바로 화질을 내리고, 화질이었다면 기기가 프레임을 묶어 둔 것(절전 모드 30fps 등)이니 되돌리고 그만둔다 */
-const aq = { lowT: 0, warm: 0, k: 1, f0: 0, last: '' as '' | 's' | 'q', prev: opts.gfx, off: false };
-function aqReset() { aq.lowT = 0; aq.warm = 0; aq.k = 1; aq.f0 = 0; aq.last = ''; aq.off = false; }
+   ① 화질 한 단계(고 → 중 → 저: 그림자·관중, 저장) ② '저'에서도 낮으면 해상도 배율 1 → 0.85 → 0.75 (`R.setScale`, 저장 안 함).
+   내린 뒤 fps가 10% 넘게 안 오르면 되돌리고 그만둔다 — 화질이었다면 기기가 프레임을 묶어 둔 것(절전 모드 30fps 등), 해상도였다면 픽셀 수가 병목이 아닌 것 */
+const aq = { lowT: 0, warm: 0, k: 1, k0: 1, f0: 0, last: '' as '' | 's' | 'q', prev: opts.gfx, off: false };
+function aqReset() { aq.lowT = 0; aq.warm = 0; aq.k = 1; aq.k0 = 1; aq.f0 = 0; aq.last = ''; aq.off = false; }
 function autoQuality(dt: number) {
   if (state !== 'play' || R.fps == null || aq.off) { aq.warm = 0; return; }
   if ((aq.warm += dt) < 2) return; // 경기 시작·화질을 바꾼 직후 2초는 보지 않는다(셰이더 컴파일·fps 평균이 따라오는 시간)
   if (R.fps >= 50) { aq.lowT = Math.max(0, aq.lowT - dt * 2); return; }
   if ((aq.lowT += dt) < 2.5) return;
   aq.lowT = 0; aq.warm = 0;
-  const gained = aq.last !== '' && R.fps > aq.f0 * 1.1, setGfx = (g: typeof opts.gfx) => { opts.gfx = g; R.setQuality?.(g); setSeg('segGfx', g); saveOpts(); aq.k = 1; };
+  const gained = aq.last !== '' && R.fps > aq.f0 * 1.1, setGfx = (g: typeof opts.gfx) => { opts.gfx = g; R.setQuality?.(g); setSeg('segGfx', g); saveOpts(); aq.k = 1; aq.k0 = 1; };
   if (aq.last === 'q' && !gained) { setGfx(aq.prev); aq.off = true; return; }
-  let step: 's' | 'q' = aq.k > 0.71 ? 's' : 'q';
-  if (aq.last === 's' && !gained) { aq.k = 1; R.setScale?.(1); step = 'q'; }
+  if (aq.last === 's' && !gained) { aq.k = aq.k0; R.setScale?.(aq.k); aq.off = true; return; }
   aq.f0 = R.fps;
-  if (step === 's') { aq.k = aq.k > 0.9 ? 0.85 : 0.7; R.setScale?.(aq.k); aq.last = 's'; }
-  else if (opts.gfx !== 'low') { aq.prev = opts.gfx; setGfx(opts.gfx === 'high' ? 'mid' : 'low'); aq.last = 'q'; }
+  if (opts.gfx !== 'low') { aq.prev = opts.gfx; setGfx(opts.gfx === 'high' ? 'mid' : 'low'); aq.last = 'q'; }
+  else if (aq.k > 0.76) { aq.k0 = aq.k; aq.k = aq.k > 0.9 ? 0.85 : 0.75; R.setScale?.(aq.k); aq.last = 's'; }
   else aq.off = true; // 더 내릴 것이 없다
 }
 let htShown = false;
