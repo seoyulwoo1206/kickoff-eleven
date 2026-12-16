@@ -1,6 +1,6 @@
 /* Three.js 렌더러. 시뮬 좌표 (x, y, z높이) → 월드 (x, z높이→Y, y→Z).
    중계 카메라(tv)는 가까운 터치라인 쪽(+Z) 위에서 공을 따라간다. pro = 조작 선수 뒤, top = 위에서 */
-import { miniPos, miniScale } from '../minimap';
+import { miniPos, miniScale, miniFrame } from '../minimap';
 import * as THREE from 'three';
 import { W, H, CX, CY } from '../../sim/consts';
 import { clamp } from '../../sim/util';
@@ -379,16 +379,17 @@ export class ThreeRenderer implements IRenderer {
       ctx.strokeStyle = '#ff5a4e'; ctx.lineWidth = 2.5; ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(len - 6, 0); ctx.stroke(); ctx.setLineDash([]);
       ctx.fillStyle = '#ff5a4e'; ctx.beginPath(); ctx.moveTo(len + 2, 0); ctx.lineTo(len - 10, -6); ctx.lineTo(len - 10, 6); ctx.fill(); ctx.restore();
     }
-    // 선수 이름표: 등번호 + 이름 (가까울수록 선명, 멀면 숨김)
+    // 선수 이름표: 등번호 + 이름 (가까울수록 선명, 멀면 숨김). 62차: 경기가 흐르는 동안엔 공을 가진 선수·패스를 받을 선수만 — 전엔 화면의 모든 선수에 떠서 서로 겹치고 경기를 가렸다. 세트피스·킥오프처럼 멈춘 동안엔 전부
+    const tagAll = M.phase !== 'live' || !!M.dead, tagRecv = ball.owner ? null : ball.passTarget;
     ctx.font = '700 11px "Noto Sans KR","Barlow Condensed",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
     for (const p of players) {
-      if (p.off || HU.some(h => h && h.ctrl === p)) continue;
+      if (p.off || HU.some(h => h && h.ctrl === p) || !(tagAll || p === ball.owner || p === tagRecv)) continue;
       const hp = this.toScreen(p.x, p.y, 2.0), fp = this.toScreen(p.x, p.y, 0); if (!hp.on) continue;
       const hpx = fp.y - hp.y; if (hpx < 26 || hp.x < -20 || hp.x > cw + 20 || hp.y < 0 || hp.y > ch) continue;
       const a = clamp((hpx - 26) / 30, 0.35, 0.85), kit = M.kit[p.t];
-      ctx.globalAlpha = a; ctx.fillStyle = 'rgba(9,17,27,.7)'; const txt = `${p.num} ${displayName(p, opts.names)}`, w = ctx.measureText(txt).width + 8;
-      ctx.fillRect(hp.x - w / 2, hp.y - 15, w, 14); ctx.fillStyle = p.role === 'GK' ? kit.gk : kit.c1; ctx.fillRect(hp.x - w / 2, hp.y - 15, 3, 14);
-      ctx.fillStyle = '#fff'; ctx.fillText(txt, hp.x + 1, hp.y - 2); ctx.globalAlpha = 1;
+      ctx.globalAlpha = tagAll ? a : Math.max(a, 0.8); ctx.fillStyle = 'rgba(9,17,27,.6)'; const txt = `${p.num} ${displayName(p, opts.names)}`, w = ctx.measureText(txt).width + 12, x0 = hp.x - w / 2, y0 = hp.y - 16;
+      ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x0, y0, w, 15, 4); else ctx.rect(x0, y0, w, 15); ctx.fill(); ctx.fillStyle = p.role === 'GK' ? kit.gk : kit.c1; ctx.fillRect(x0 + 4, y0 + 13, w - 8, 1.5); // 팀 색 밑줄
+      ctx.fillStyle = '#fff'; ctx.fillText(txt, hp.x, hp.y - 3); ctx.globalAlpha = 1;
     }
     // xT: 방금 한 패스·드리블이 만든 ΔxT(%p)를 그 자리 위에 잠깐 띄운다 (패널을 열고 '하나' 보기일 때)
     if (XT.on && XT.pops.length) {
@@ -399,9 +400,10 @@ export class ThreeRenderer implements IRenderer {
     // 미니맵 (코너킥 시점에선 박스가 다 보이므로 숨긴다 — 먼 쪽 코너의 키커를 가린다)
     if (this.spB > 0.5) return;
     const mk = miniScale(cw, ch, 0.22, 0.8, 1.6), ds = Math.min(1, mk / 1.3), mw = W * mk, mh = H * mk, mp = miniPos(cw, ch, mw, mh, ins), mx0 = mp.x, my0 = mp.y;
-    ctx.fillStyle = cw > ch && document.body.classList.contains('touch') ? 'rgba(9,17,27,.36)' : 'rgba(9,17,27,.62)'; /* 가로 폰에선 경기장 위(아래 가운데)에 놓이므로 바탕을 옅게(61차) */ ctx.fillRect(mx0 - 3, my0 - 3, mw + 6, mh + 6); if (XT.on && !XT.all && XT.map) drawMap(ctx, mx0, my0, mw, mh, XT.mapTeam, 0.85); /* xT 구역 지도 (공 가진 팀의 공격 방향) */ ctx.strokeStyle = 'rgba(238,243,234,.35)'; ctx.lineWidth = 1; ctx.strokeRect(mx0, my0, mw, mh);
-    ctx.beginPath(); ctx.moveTo(mx0 + mw / 2, my0); ctx.lineTo(mx0 + mw / 2, my0 + mh); ctx.stroke();
-    for (const p of players) { const kit = M.kit[p.t]; ctx.fillStyle = p.role === 'GK' ? kit.gk : kit.c1; const hh = HU.find(h => h && h.ctrl === p); ctx.beginPath(); ctx.arc(mx0 + p.x * mk, my0 + p.y * mk, (hh ? 3.2 : 2.3) * ds, 0, 7); ctx.fill(); if (hh) { ctx.strokeStyle = hh.col; ctx.lineWidth = 1.5; ctx.stroke(); } }
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(mx0 + ball.x * mk, my0 + ball.y * mk, 2 * ds, 0, 7); ctx.fill();
+    // 62차: 둥근 바탕 + 경기장 선(박스·센터서클), 점엔 어두운 테두리. 경기장 위에 놓이므로(가로 화면은 아래쪽) 바탕은 옅게 — 폰 .36·PC .5
+    miniFrame(ctx, mx0, my0, mw, mh, mk, cw > ch ? (document.body.classList.contains('touch') ? 0.36 : 0.5) : 0.6, () => { if (XT.on && !XT.all && XT.map) drawMap(ctx, mx0, my0, mw, mh, XT.mapTeam, 0.85); /* xT 구역 지도 (공 가진 팀의 공격 방향) */ });
+    ctx.lineWidth = 1;
+    for (const p of players) { if (p.off) continue; const kit = M.kit[p.t]; ctx.fillStyle = p.role === 'GK' ? kit.gk : kit.c1; const hh = HU.find(h => h && h.ctrl === p); ctx.beginPath(); ctx.arc(mx0 + p.x * mk, my0 + p.y * mk, (hh ? 3.4 : 2.5) * ds, 0, 7); ctx.fill(); ctx.strokeStyle = hh ? hh.col : 'rgba(6,12,10,.55)'; ctx.lineWidth = hh ? 1.6 : 0.8; ctx.stroke(); }
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(6,12,10,.7)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(mx0 + ball.x * mk, my0 + ball.y * mk, 2.2 * ds, 0, 7); ctx.fill(); ctx.stroke();
   }
 }

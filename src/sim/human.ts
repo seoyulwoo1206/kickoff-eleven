@@ -123,6 +123,7 @@ function throwOpen(s: Sim, p: Player): Player | null {
 /** 흘리기(53차, 나한테 오는 땅볼 패스가 8m 안에 왔을 때 호출 키 — FC의 Let Ball Run / Dummy, 사람만): 공을 건드리지 않고 지나가게 둔다.
     공이 가는 쪽 뒤(2.5m ~ 굴러갈 거리 + 4m, 옆으로 2m + 거리×0.4 안)에 동료가 있으면 그 동료가 받는 선수(`passTarget`)·커서가 되고, 없으면 내가 돌아서 쫓는다(`ball.knock`).
     흘린 공은 마찰 배율 1로 구른다(사람 팀 패스의 1.8배 마찰이면 6m도 못 간다). 나에게 붙어 있던(3.5m 안) AI 수비수는 `DUM_PB` 확률로 속아 휘청인다(`stun` .4·`beatT` .9·`kickCD` .9 — 그동안 공에 발을 못 댄다). 안 속은 수비가 공이 가는 길에 서 있으면 그대로 뺏긴다 */
+const TURN_A = 0.6, TURN_R = 1.7; // 꺾는 터치: 방향키가 공 진행 방향에서 벗어난 각(rad)·공까지 거리(m)
 const DUM_PB = 0.7;
 export function dummy(s: Sim, h: Human, p: Player): boolean {
   const { ball: b, M } = s, sp = Math.hypot(b.vx, b.vy); if (b.owner || b.passTarget !== p || b.z > 0.8 || sp < 6 || M.phase !== 'live' || M.dead) return false;
@@ -202,6 +203,8 @@ export function humanUpdate(s: Sim, h: Human, dt: number) {
   }
   h.chiT = Math.max(0, h.chiT - dt);
   if (!own && ball.knock === p && d(p, ball) < 2.0 && ball.z < 0.6 && (I.press.pass || I.press.shoot || I.press.lob || I.press.through || (I.press.switch && p.kickCD <= 0) || I.rel.chip || I.rel.pass || I.rel.lob || I.rel.through)) { gain(s, p); own = ball.owner === p; } // 질주 드리블 중에도 바로 차거나 패스할 수 있다
+  // 꺾는 터치(62차): 질주 드리블로 공이 앞에 놓인 동안 방향키를 공이 가는 쪽에서 `TURN_A` 넘게 꺾으면 다시 닿기를 기다리지 않고 바로 발에 붙인다 — 전엔 공을 다시 잡을 때까지(0.2~0.3초·2m 넘게) 곧장 달린 뒤에야 돌았다. 치달(kickCD .55)로 멀리 차 놓은 공은 제외
+  if (!own && ball.knock === p && mag > 0.15 && p.kickCD <= 0.2 && d(p, ball) < TURN_R && ball.z < 0.6 && p.stun <= 0 && p.spin <= 0 && Math.abs(angDiff(Math.atan2(ball.vy, ball.vx), Math.atan2(my, mx))) > TURN_A) { gain(s, p); own = ball.owner === p; }
   h.second = false; h.gkRush = false; h.pressT = Math.max(0, h.pressT - dt); h.lostT = Math.max(0, h.lostT - dt);
   if (p.slide > 0) { slideCheck(s, p); return; }
   // 키퍼가 공을 잡았다: 0.5초는 잡는 동작(그동안 누른 키는 버린다 — 수비하며 누르던 태클·전환 키가 그대로 킥이 됐다), 그 뒤 천천히 걸으며 S 던지기·A 롱킥·D 멀리 차기. 6초를 넘기면 알아서 준다
