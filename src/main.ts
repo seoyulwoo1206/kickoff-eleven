@@ -202,7 +202,7 @@ function fullTime() {
 }
 function pauseGame(remote?: boolean) {
   if (state !== 'play') return; state = 'paused'; $('pause').hidden = false;
-  { const cv = $('cv') as HTMLCanvasElement; $('perfInfo').textContent = R.fps != null ? `· ${Math.round(R.fps)}fps · ${cv.width}×${cv.height} · 화질 ${opts.gfx === 'high' ? '고' : opts.gfx === 'mid' ? '중' : '저'}` : ''; } // 62차: 멈춘 순간의 프레임·그리는 해상도 — 폰에서 끊기는지 물어볼 때 이 숫자를 본다
+  { const cv = $('cv') as HTMLCanvasElement; $('perfInfo').textContent = (R.fps != null ? `프레임 ${Math.round(R.fps)}fps · 그리는 해상도 ${cv.width}×${cv.height} · 화질 ${opts.gfx === 'high' ? '고' : opts.gfx === 'mid' ? '중' : '저'} · ` : '') + ($('build').textContent ?? ''); } // 멈춘 순간의 프레임·그리는 해상도·빌드 — 일시정지 화면 아래 '세부 정보'를 펼쳐야 보인다(63차: 머리글에서 옮김)
   renderPauseTactics(); cmtLabel(); $('soundBtn').textContent = audio.on ? '소리 끄기' : '소리 켜기'; $('restartBtn').hidden = NET.role === 'guest';
   for (const I of INP) dropKeys(I); ($('resumeBtn') as HTMLButtonElement).focus(); if (remote !== true && NET.ready) netSend({ t: 'pause' });
 }

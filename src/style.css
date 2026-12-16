@@ -129,6 +129,16 @@ kbd{font-family:var(--f-num);font-weight:600;font-size:12px;border:1px solid var
 #banner .small:empty{display:none}
 @keyframes pop{from{transform:scale(.6)}to{transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){#banner.goal .big{animation:none}}
+/* 접어 두는 세부 설정·세부 정보(63차): 첫 화면엔 대전 방식·시간·난이도만, 나머지는 펼쳐야 보인다 */
+details.more{border-top:1px solid var(--rule);padding-top:8px}
+details.more>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--muted);padding:4px 0;user-select:none}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::before{content:'▸';font-size:11px;transition:transform .15s}
+details.more[open]>summary::before{transform:rotate(90deg)}
+details.more>summary small{font-weight:500;font-size:11px;opacity:.75}
+details.more>summary:hover{color:var(--chalk)}
+details.more[open]>summary{margin-bottom:8px}
+.perf{margin:0;font-family:var(--f-num);font-size:13px;letter-spacing:.03em;color:var(--muted)}
 #touch{position:fixed;inset:0;z-index:4;pointer-events:none}
 /* 왼쪽 반 화면 어디든 누르면 그 자리에 아날로그 조이스틱이 뜬다 */
 #stickArea{position:absolute;left:0;top:0;width:55%;height:100%;pointer-events:auto;touch-action:none}

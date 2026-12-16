@@ -9,6 +9,7 @@ import type { Player } from '../../sim/types';
 export interface PoseState { x: number; y: number; dir: number; vx: number; vy: number; run: number; kickCD: number; slide: number; dive: number; diveDir: number; stun: number; cele: boolean; role: string; i: number; kickWind: number; spin: number; feint: number; lunge: number; head: number; /** 오른팔을 머리 위로 든 정도 0~1 (심판의 카드·부심의 깃발) */ raise?: number; }
 import type { Kit } from '../../data/teams';
 import { kitTextures, faceTexture } from './textures';
+import { buildBody, HIP_Y, THIGH, SHIN, UARM, FARM, ARM_Y, ARM_Z, LEG_Z, FOOT_X, FOOT_Y } from './body';
 import { clamp } from '../../sim/util';
 import { lookBit, lookOv } from '../../data/looks';
 
@@ -30,10 +31,10 @@ const kitTexCache = new Map<string, { front: THREE.Texture; back: THREE.Texture 
 function kitTex(kit: Kit, gk: boolean, num: number, name?: string) {
   const key = JSON.stringify([kit, gk, num, name ?? '']); let t = kitTexCache.get(key); if (!t) { t = kitTextures(kit, gk, num, name); kitTexCache.set(key, t); } return t;
 }
-const THIGH = 0.44, SHIN = 0.42, UARM = 0.28, FARM = 0.26, HIP_Y = 0.9, HEAD_Y = 0.66, STAND = HIP_Y + 0.12 + HEAD_Y + 0.125; // STAND: 배율 1일 때 선 키(m)
+const HEAD_Y = 0.66, STAND = HIP_Y + 0.12 + HEAD_Y + 0.125; // STAND: 배율 1일 때 선 키(m)
 const BOOTS = ['#16181c', '#f1f1f1', '#e2452f', '#2a6fd6', '#d6e23c', '#16181c', '#ff7a1a', '#16181c'];
 // 몸통 옆모습: [반너비(z), 높이]. 엉덩이 → 허리(잘록) → 가슴 → 어깨 → 목. 앞뒤 두께는 0.6배
-const TORSO: [number, number][] = [[0.15, -0.04], [0.149, 0.02], [0.143, 0.09], [0.139, 0.15], [0.146, 0.21], [0.163, 0.27], [0.179, 0.33], [0.19, 0.385], [0.192, 0.425], [0.176, 0.462], [0.138, 0.49], [0.096, 0.512], [0.058, 0.535]];
+const TORSO: [number, number][] = [[0.166, -0.085], [0.158, -0.04], [0.149, 0.02], [0.143, 0.09], [0.139, 0.15], [0.146, 0.21], [0.163, 0.27], [0.179, 0.33], [0.19, 0.385], [0.192, 0.425], [0.176, 0.462], [0.138, 0.49], [0.096, 0.512], [0.058, 0.535]];
 // 유니폼 텍스처의 세로 좌표(v)는 예전 옆모습(점 9개, 점 번호에 비례)에 맞춰 그려져 있다 — 점을 늘려도 무늬·등번호 자리가 그대로이게 높이 → v 표로 다시 매긴다
 const TORSO_V: [number, number][] = [[-0.04, 0], [0.05, 0.125], [0.14, 0.25], [0.22, 0.375], [0.3, 0.5], [0.38, 0.625], [0.44, 0.75], [0.495, 0.875], [0.535, 1]];
 const torsoV = (y: number) => { for (let i = 1; i < TORSO_V.length; i++) if (y <= TORSO_V[i][0]) { const [y0, v0] = TORSO_V[i - 1], [y1, v1] = TORSO_V[i]; return v0 + (v1 - v0) * clamp((y - y0) / (y1 - y0), 0, 1); } return 1; };
@@ -43,9 +44,10 @@ export const CELE = { team: -1, pick: -1, live: -1 };
 export const CELE_NAMES = ['두 팔 번쩍', '비행기', '주먹 불끈', '귀에 손'];
 export class PlayerModel {
   root = new THREE.Group();
-  private hips = new THREE.Group(); private torso = new THREE.Group(); private head = new THREE.Group();
-  private thigh: THREE.Group[] = []; private shin: THREE.Group[] = []; private foot: THREE.Mesh[] = [];
-  private arm: THREE.Group[] = []; private fore: THREE.Group[] = [];
+  private hips = new THREE.Bone(); private torso = new THREE.Bone(); private head = new THREE.Bone();
+  private thigh: THREE.Bone[] = []; private shin: THREE.Bone[] = []; private foot: THREE.Bone[] = [];
+  private arm: THREE.Bone[] = []; private fore: THREE.Bone[] = [];
+  private skin!: THREE.SkinnedMesh; // 몸 전체(63차): 뼈대에 붙는 한 덩어리 — 모양은 `body.ts`
   private body = new THREE.Group(); // hips+torso를 함께 기울이거나 눕힐 때
   private hScale: number;
   private blob: THREE.Mesh;
@@ -63,23 +65,20 @@ export class PlayerModel {
     const shirt = gk ? kit.gk : kit.c1, shorts = gk ? '#1b1b1b' : kit.sh, sock = gk ? '#1b1b1b' : '#f4f4f4', band = gk ? kit.gk : kit.c1, boot = BOOTS[(p.i * 3 + p.t * 5 + p.num) % BOOTS.length];
     const cm = clamp(p.def?.height ?? 176 + ((p.i * 7 + p.t * 3) % 5) * 4, 160, 204); // 키: 선수 데이터, 없으면 번호로 조금씩 다르게
     this.hScale = cm / 100 / STAND;
-    const bulk = clamp(1 + ((p.attrs?.str ?? 62) - 62) * 0.0042 + (gk ? 0.02 : 0), 0.93, 1.12), bq = Math.round(bulk * 50) / 50, B = (m: THREE.Mesh, k = 1.14) => { m.scale.set(bq * k, 1, bq * k); m.castShadow = true; return m; }; // k: 부위별 굵기 보정 (팔다리 1.14, 몸통 1.06) // 체격: 몸싸움 50 → 0.95배, 90 → 1.12배 (2% 단위)
+    const bulk = clamp(1 + ((p.attrs?.str ?? 62) - 62) * 0.0042 + (gk ? 0.02 : 0), 0.93, 1.12), bq = Math.round(bulk * 50) / 50; // 체격: 몸싸움 50 → 0.95배, 90 → 1.12배 (2% 단위로 지오메트리 공유)
     this.root.scale.setScalar(this.hScale);
     this.root.add(this.body); this.body.add(this.hips); this.hips.position.y = HIP_Y;
-    // 골반 (바지 윗부분)
-    this.hips.add(B(new THREE.Mesh(geo('pelvis4', () => blobGeo(0.104, 0.135, 0.156, 0, 0.015, 0, 16, 10)), lam(shorts)), 1.08));
-    // 몸통: 앞·뒤 반쪽 회전체에 유니폼 앞/뒤 텍스처 (등번호는 뒤)
+    // 몸통: 앞·뒤 반쪽 회전체에 유니폼 앞/뒤 텍스처 (등번호는 뒤). 63차부터 팔다리·골반과 한 메시(`body.ts` `buildBody`)에 들어간다
     const kt = kitTex(kit, gk, p.num, backName);
     // 46차: 납작한 판 같던 몸통(앞뒤 0.6배 고정·반쪽 9각)을 16각으로 늘리고 높이마다 두께를 다르게 — 가슴·등 위쪽은 두껍게, 허리는 얇게, 어깨 끝은 둥글게 내려가게
-    const half = (back: boolean) => geo(back ? 'torsoB4' : 'torsoF4', () => { const g = lathe(TORSO, 16, back ? Math.PI : 0, Math.PI), A = g.attributes.position, U = g.attributes.uv;
+    const half = (back: boolean) => geo(back ? 'torsoB6' : 'torsoF6', () => { const g = lathe(TORSO, 16, back ? Math.PI : 0, Math.PI), A = g.attributes.position, U = g.attributes.uv;
       for (let k = 0; k < A.count; k++) { const x = A.getX(k), y = A.getY(k), z = A.getZ(k), e = (c: number, w: number) => Math.exp(-((y - c) / w) * ((y - c) / w));
         const dep = 0.6 + 0.07 * e(0.33, 0.14) + (x > 0 ? 0.06 * e(0.35, 0.085) - 0.03 * e(0.12, 0.1) : 0.05 * e(0.4, 0.1) + 0.03 * e(0.02, 0.09)); // 앞: 가슴 볼록·배 납작 / 뒤: 견갑·엉덩이 위
         const sh = 1 - 0.1 * e(0.44, 0.05) * Math.pow(Math.abs(x) / 0.19, 2); // 어깨 위는 앞뒤로 덜 각지게
-        A.setXYZ(k, x * dep, y, z * sh); U.setY(k, torsoV(y)); }
+        const hem = 0.11 * clamp((-0.01 - y) / 0.06, 0, 1); // 63차: 밑단은 바지 위로 살짝 떠서 내려온다(안 그러면 골반과 겹쳐 밑단이 들쭉날쭉했다)
+        A.setXYZ(k, x * (dep + hem), y, z * sh); U.setY(k, torsoV(y)); }
       g.computeVertexNormals(); return g; });
-    const tf = B(new THREE.Mesh(half(false), mat('kf' + JSON.stringify([kit, gk, p.num]), () => new THREE.MeshLambertMaterial({ map: kt.front }))), 1.06);
-    const tb = B(new THREE.Mesh(half(true), mat('kb' + JSON.stringify([kit, gk, p.num, backName ?? '']), () => new THREE.MeshLambertMaterial({ map: kt.back }))), 1.06);
-    this.torso.position.y = 0.12; this.hips.add(this.torso); this.torso.add(tf, tb);
+    this.torso.position.y = 0.12; this.hips.add(this.torso);
     // 머리: 턱이 좁아지는 머리통 + 얼굴 텍스처(선수마다 다른 생김새) + 코·귀·목 + 머리 모양 7가지
     // 머리 모양: 0 삭발 · 1 짧게 깎음 · 2 짧은 머리 · 3 앞을 세운 머리 · 4 긴 머리 · 5 곱슬(크게) · 6 묶은 머리
     const r3 = lookBit(p.look, 3), r2 = lookBit(p.look, 2);
@@ -90,11 +89,7 @@ export class PlayerModel {
       for (let k = 0; k < A.count; k++) { let x = A.getX(k); const y = A.getY(k); let z = A.getZ(k); const t = Math.pow(clamp((-y - 0.05) / 0.95, 0, 1), 1.4); z *= 1 - 0.3 * t; x = x * (1 - 0.16 * t) + 0.1 * t * (x > 0 ? 1 : 0.3); x *= x > 0 ? 0.97 : 1.06; A.setXYZ(k, x, y, z); }
       g.scale(0.1, 0.128, 0.092); g.computeVertexNormals(); return g; });
     const headM = new THREE.Mesh(headG, mat('face' + [skin, p.hair, p.look, hairline, ov ? ov.beard : -1].join(), () => new THREE.MeshLambertMaterial({ map: faceTexture(skin, p.hair, p.look, p.tone, hairline, ov?.beard) }))); headM.castShadow = true;
-    const nw = 0.012 + lookBit(p.look, 23) * 0.005;
-    const neck = new THREE.Mesh(merged('neck4' + skin + nw.toFixed(3), () => [tint(lathe([[0.062, -0.21], [0.053, -0.16], [0.048, -0.1], [0.049, -0.05]], 14), skin),
-      tint(blobGeo(0.016, 0.028, 0.012, -0.004, -0.004, 0.09, 5, 4), skin), tint(blobGeo(0.016, 0.028, 0.012, -0.004, -0.004, -0.09, 5, 4), skin),
-      tint(blobGeo(0.012, 0.017, nw * 0.85, 0.09, -0.022, 0, 6, 5), skin)]), vc);
-    this.head.position.y = HEAD_Y; this.head.add(headM, neck); this.torso.add(this.head);
+    this.head.position.y = HEAD_Y; this.head.add(headM); this.torso.add(this.head); // 목·귀·코는 몸 메시에 (머리 뼈에 매달림)
     if (style !== 0) {
       const cap = (rx: number, ry: number, rz: number, th: number, tilt = 0.52, dx = -0.006, dy = 0.004) => { const g = new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI * th); g.scale(rx, ry, rz); g.rotateZ(tilt); g.translate(dx, dy, 0); return g; };
       const hairM = new THREE.Mesh(merged('hair3' + style, () => style === 1 ? [cap(0.1045, 0.1315, 0.096, 0.425, 0.5, -0.004, 0.002)]
@@ -105,30 +100,15 @@ export class PlayerModel {
         : [cap(0.108, 0.136, 0.0995, 0.43, 0.5), blobGeo(0.036, 0.036, 0.036, -0.088, 0.088, 0, 7, 5)]), lam(p.hair));
       hairM.castShadow = true; this.head.add(hairM);
     }
-    // 팔: 어깨(소매) → 위팔 → 팔꿈치 / 아래팔 → 손 (키퍼는 긴소매 + 장갑)
-    for (const s of [-1, 1]) {
-      const a = new THREE.Group(); a.position.set(0, 0.452, s * 0.214 * bq);
-      a.add(B(new THREE.Mesh(merged('uarm5' + shirt + skin + gk, () => [ // 위팔: 이두가 볼록하고 팔꿈치로 가늘어진다 · 소매는 끝이 살짝 벌어진다 · 어깨(삼각근)는 몸통 모서리를 덮는 둥근 덩어리
-        tint(lathe([[0.036, -UARM], [0.039, -0.235], [0.046, -0.15], [0.048, -0.08], [0.046, -0.01]], 13), gk ? shirt : skin),
-        tint(lathe([[0.057, -0.152], [0.054, -0.14], [0.054, -0.07], [0.057, -0.01]], 13), shirt), tint(blobGeo(0.056, 0.062, 0.058, 0, -0.012, 0, 13, 9), shirt), tint(blobGeo(0.037, 0.037, 0.037, 0, -UARM, 0, 10, 7), gk ? shirt : skin)]), vc)));
-      const f = new THREE.Group(); f.position.y = -UARM;
-      f.add(B(new THREE.Mesh(merged('farm4' + shirt + skin + gk, () => [ // 아래팔: 팔꿈치 아래가 가장 굵고 손목으로 가늘어진다 · 손은 납작하게 + 엄지
-        tint(lathe([[0.026, -FARM], [0.03, -0.205], [0.039, -0.11], [0.041, -0.05], [0.037, 0]], 13), gk ? shirt : skin),
-        ...(gk ? [tint(blobGeo(0.048, 0.066, 0.034, 0.01, -FARM - 0.05, 0, 10, 7), '#ececec')] : [tint(blobGeo(0.027, 0.047, 0.017, 0.005, -FARM - 0.042, 0, 10, 7), skin), tint(blobGeo(0.011, 0.022, 0.011, 0.024, -FARM - 0.03, 0, 6, 5), skin)])]), vc)));
-      a.add(f); this.torso.add(a); this.arm.push(a); this.fore.push(f);
-    }
-    // 다리: 허벅지(바지 자락 + 맨살 + 무릎) / 종아리(스타킹, 위에 유니폼 색 띠) / 축구화
-    for (const s of [-1, 1]) {
-      const t = new THREE.Group(); t.position.set(0, 0, s * 0.098 * bq);
-      t.add(B(new THREE.Mesh(merged('thigh4' + shorts + skin, () => [ // 허벅지: 위가 굵고 무릎으로 가늘어진다(앞쪽 근육이 조금 나온다) · 바지 자락은 끝이 살짝 벌어진다
-        tint(lathe([[0.05, -THIGH], [0.054, -0.385], [0.066, -0.28], [0.081, -0.15], [0.087, -0.05], [0.083, 0]], 14).translate(0.004, 0, 0), skin), tint(blobGeo(0.051, 0.055, 0.051, 0.008, -THIGH, 0, 11, 8), skin),
-        tint(lathe([[0.105, -0.245], [0.101, -0.232], [0.1, -0.13], [0.095, -0.02], [0.081, 0.04]], 14), shorts)]), vc)));
-      const sh = new THREE.Group(); sh.position.y = -THIGH;
-      sh.add(B(new THREE.Mesh(merged('shin4' + sock + band, () => { const c = lathe([[0.033, -SHIN], [0.036, -0.355], [0.046, -0.26], [0.058, -0.16], [0.057, -0.1], [0.049, -0.035]], 14); c.translate(-0.011, 0, 0); /* 종아리는 뒤로 볼록 */ return [tint(c, sock), tint(lathe([[0.057, -0.1], [0.056, -0.045]], 14).translate(-0.009, 0, 0), band)]; }), vc)));
-      const ft = new THREE.Mesh(merged('boot4' + boot, () => [tint(blobGeo(0.128, 0.05, 0.05, 0.012, 0, 0, 14, 8), boot), tint(blobGeo(0.05, 0.062, 0.046, -0.072, 0.02, 0, 10, 7), boot), tint(new THREE.BoxGeometry(0.235, 0.018, 0.082).translate(0.008, -0.042, 0), '#0b0b0d')]), vc);
-      ft.position.set(0.062, -SHIN + 0.048, 0); ft.castShadow = true; sh.add(ft);
-      t.add(sh); this.hips.add(t); this.thigh.push(t); this.shin.push(sh); this.foot.push(ft);
-    }
+    // 뼈대: 팔(어깨 → 팔꿈치)·다리(골반 → 무릎 → 발). 자세 계산(`update`)은 이 뼈들의 회전만 바꾼다
+    for (const s of [-1, 1]) { const a = new THREE.Bone(), f = new THREE.Bone(); a.position.set(0, ARM_Y, s * ARM_Z * bq); f.position.y = -UARM; a.add(f); this.torso.add(a); this.arm.push(a); this.fore.push(f); }
+    for (const s of [-1, 1]) { const t = new THREE.Bone(), sh = new THREE.Bone(), ft = new THREE.Bone(); t.position.set(0, 0, s * LEG_Z * bq); sh.position.y = -THIGH; ft.position.set(FOOT_X, -SHIN + FOOT_Y, 0); sh.add(ft); t.add(sh); this.hips.add(t); this.thigh.push(t); this.shin.push(sh); this.foot.push(ft); }
+    // 몸: 한 덩어리 메시 — 재질 0 = 정점 색(살·바지·스타킹·축구화·소매), 1·2 = 유니폼 앞·뒤 텍스처. 같은 옷·피부·체격이면 지오메트리를 같이 쓴다
+    const bodyG = geo('body2' + [shirt, shorts, sock, band, skin, boot, gk, bq].join(), () => buildBody({ shirt, shorts, sock, band, skin, boot, gk, bq, torso: [half(false), half(true)] }));
+    this.skin = new THREE.SkinnedMesh(bodyG, [vc, mat('kf' + JSON.stringify([kit, gk, p.num]), () => new THREE.MeshLambertMaterial({ map: kt.front })), mat('kb' + JSON.stringify([kit, gk, p.num, backName ?? '']), () => new THREE.MeshLambertMaterial({ map: kt.back }))]);
+    this.skin.castShadow = true; this.skin.frustumCulled = false; // 누운 자세(다이빙·슬라이딩)는 선 자세의 경계 밖으로 나간다 — 22명뿐이라 늘 그린다
+    this.root.add(this.skin); this.root.updateMatrixWorld(true);
+    this.skin.bind(new THREE.Skeleton([this.hips, this.torso, this.head, this.thigh[0], this.thigh[1], this.shin[0], this.shin[1], this.foot[0], this.foot[1], this.arm[0], this.arm[1], this.fore[0], this.fore[1]])); // 순서 = `body.ts` `BONE`
     // 그림자 없는 품질용 둥근 그림자
     this.blob = new THREE.Mesh(geo('blob', () => { const g = new THREE.CircleGeometry(0.42, 12); g.rotateX(-Math.PI / 2); return g; }), mat('blob', () => new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, opacity: 0.35, depthWrite: false })));
     this.blob.position.y = 0.01; this.root.add(this.blob);
@@ -137,12 +117,10 @@ export class PlayerModel {
   }
   static keyOf(p: Player) { return p.num + '|' + p.nameEn; }
   setBlob(on: boolean) { this.blob.visible = on; }
-  /** 화질에 맞춘 그림자(56차): 저 = 바닥 얼룩(blob), 중 = 몸통·골반·머리·허벅지·정강이만 그림자를 드리움(팔·목·머리카락·발은 뺀다 — 그림자 패스의 그리기 호출이 선수당 16 → 8, 중계 카메라에선 차이가 거의 안 보인다), 고 = 전부 */
+  /** 화질에 맞춘 그림자: 저 = 바닥 얼룩(blob), 중 = 몸(한 덩어리 메시)·머리만 그림자를 드리움, 고 = 머리카락까지. 63차부터 몸이 한 메시라 팔·발을 따로 끌 수 없다(그리기 호출은 선수당 16~17 → 5) */
   lod(q: 'high' | 'mid' | 'low') {
     this.blob.visible = q === 'low'; const full = q === 'high';
-    for (const g of [...this.arm, ...this.fore]) for (const c of g.children) if ((c as THREE.Mesh).isMesh) c.castShadow = full;
-    for (const f of this.foot) f.castShadow = full;
-    this.head.children.forEach((c, i) => { if (i > 0) c.castShadow = full; }); // 0번 = 머리, 그 뒤 = 목·머리카락
+    this.head.children.forEach((c, i) => { if (i > 0 && (c as THREE.Mesh).isMesh) c.castShadow = full; }); // 0번 = 머리, 그 뒤 = 머리카락(손에 든 물건은 뼈 밑)
   }
   /** 손에 물건을 쥐여 준다 (i: 0 왼손, 1 오른손) — 아래팔 끝에 붙는다 */
   hold(obj: THREE.Object3D, i = 1) { obj.position.set(0.02, -FARM - 0.05, 0); this.fore[i].add(obj); }
@@ -172,7 +150,7 @@ export class PlayerModel {
     body.rotation.set(0, 0, 0); body.position.set(0, 0, 0); hips.rotation.set(0, 0, 0); hips.position.y = HIP_Y; torso.rotation.set(0, 0, 0); head.rotation.set(0, 0, 0);
     const side = (i: number) => (i === 0 ? 1 : -1); // X축 회전 부호: 양수면 왼쪽(i=0)이 바깥으로
     const leg = (i: number, th: number, kn: number, fa = 0.08, ab = 0) => { thigh[i].rotation.set(ab * side(i), 0, th); shin[i].rotation.set(0, 0, -kn); this.foot[i].rotation.set(0, 0, fa); };
-    const arm = (i: number, sw: number, out: number, el: number) => { this.arm[i].rotation.set(out * side(i), 0, sw); this.fore[i].rotation.set(0, 0, el); };
+    const arm = (i: number, sw: number, out: number, el: number, tw = 0) => { this.arm[i].rotation.set(out * side(i), 0, sw); this.fore[i].rotation.set(0, -side(i) * tw, el); }; // tw: 아래팔을 몸 안쪽으로 돌린다(위팔 축 둘레) — 달릴 때 손이 몸 앞을 지나게
     const ds = p.diveDir * (Math.cos(p.dir) >= 0 ? 1 : -1); // 다이브 방향을 로컬 z 부호로
     const bz = ball.z ?? 0, outside = p.y < -0.2 || p.y > 68.2, bq = Math.hypot(ball.x - p.x, ball.y - p.y);
     let mode = 0, fade = 0.12, hipAdd = 0, floorY = 0, manual = false;
@@ -191,14 +169,14 @@ export class PlayerModel {
         const kn = 0.1 + (0.8 + 0.85 * u) * stride * Math.pow(Math.max(0, Math.cos(f + 0.3)), 1.25) + (0.18 + 0.2 * u) * stride * Math.max(0, -c) ** 2; // 넘어오는 다리는 뒤꿈치가 엉덩이 쪽으로, 디딘 다리는 살짝 굽혀 받는다
         leg(i, th, kn, 0.08 - 0.5 * stride * Math.max(0, -s) ** 2 + 0.2 * stride * Math.max(0, s) * Math.max(0, c), 0.035 * idle); }
       if (touch) { const e = Math.sin(Math.PI * clamp(1 - p.kickCD / L.k0, 0, 1)), i = L.tl; thigh[i].rotation.z += 0.2 * e; shin[i].rotation.z = Math.min(-0.05, shin[i].rotation.z + 0.35 * e); } // 드리블 터치: 앞으로 넘어오던 다리를 조금 더 뻗어 공을 민다
-      const near = bq < 22 ? 1 : 0.35, tap = tGlobal * 5.4 + p.i * 1.3; // 서 있을 땐 무릎을 풀고 제자리에서 발을 구른다 (공이 가까우면 더)
+      const near = bq < 22 ? 0.7 : 0.25, tap = tGlobal * 3.4 + p.i * 1.3; // 63차: 발 구르기를 느리고 작게(5.4 → 3.4rad/s) — 서 있는 선수들이 다 같이 통통 튀어 보였다 // 서 있을 땐 무릎을 풀고 제자리에서 발을 구른다 (공이 가까우면 더)
       if (idle > 0.01) for (const i of [0, 1]) { const z = Math.max(0, Math.sin(tap + i * Math.PI)); thigh[i].rotation.z += idle * near * (0.07 + 0.05 * z); shin[i].rotation.z -= idle * near * (0.19 + 0.13 * z); }
       const s0 = Math.sin(ph), lean = (0.05 + 0.17 * clamp(sp / 8, 0, 1)) * a + 0.1 * drb + 0.03 * idle;
       body.rotation.z = -clamp(L.acc * 0.02, -0.13, 0.2) * a; body.rotation.x = clamp(L.turn * sp * 0.011, -0.26, 0.26); // 가속하면 앞으로·멈추면 뒤로, 돌면 안쪽으로 기운다
       hips.rotation.y = -0.13 * s0 * stride; hips.rotation.x = 0.045 * Math.cos(ph) * stride;
       torso.rotation.set(-hips.rotation.x * 0.8, 0.36 * s0 * stride * (0.6 + 0.4 * u), -lean + Math.sin(tGlobal * 1.7 + p.i) * 0.012 * idle); // 어깨는 골반과 반대로 돈다
       const el0 = 0.28 + 0.95 * clamp(sp / 4.2, 0, 1) + 0.25 * u, Aa = (0.3 + 0.6 * u) * stride + 0.12 * a;
-      for (const i of [0, 1]) { const s = -Math.sin(ph + i * Math.PI); arm(i, s * Aa - 0.08 * a + 0.03, 0.2 - 0.06 * u + 0.2 * drb + 0.04 * idle, el0 + 0.3 * Math.max(0, s) * stride + 0.08 * idle * Math.sin(tGlobal * 1.3 + i * 2 + p.i)); }
+      for (const i of [0, 1]) { const s = -Math.sin(ph + i * Math.PI); arm(i, s * Aa - 0.08 * a + 0.03, 0.1 - 0.03 * u + 0.2 * drb + 0.05 * idle, el0 + 0.3 * Math.max(0, s) * stride - 0.22 * Math.max(0, -s) * stride + 0.08 * idle * Math.sin(tGlobal * 1.3 + i * 2 + p.i), 0.3 * a * (1 - 0.5 * drb) + 0.12 * idle); } // 63차: 팔꿈치를 몸에 붙이고(벌림 0.2 → 0.1) 아래팔은 안쪽으로, 뒤로 가는 팔은 팔꿈치를 조금 편다
       // 수비 자세: 공 가진 상대가 가까우면 무릎을 굽히고 팔을 벌려 낮춘다
       const o = ball.owner as Player | null | undefined, crT = !own && !gk && !!o && o.t !== this.p.t && bq < 5.5 && sp < 5.2 ? 1 : 0;
       L.cr += (crT - L.cr) * (1 - Math.exp(-dt * 8)); if (cut) L.cr = crT;

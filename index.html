@@ -57,11 +57,13 @@
 </div>
 
 <div id="menu" class="overlay"><div class="card">
-  <header><div class="eyebrow">11 대 11 · 풀경기 · <span id="build">BUILD 1216-A</span></div><h1>킥오프 일레븐</h1><p class="lede">팀을 고르고 킥오프. 공 근처 선수로 커서가 자동으로 옮겨가고, 같은 키보드로 친구와 1대1도 됩니다.</p></header>
+  <header><div class="eyebrow">11 대 11 · 풀경기 · <span id="build">BUILD 1216-B</span></div><h1>킥오프 일레븐</h1><p class="lede">팀을 고르고 킥오프. 공 근처 선수로 커서가 자동으로 옮겨가고, 같은 키보드로 친구와 1대1도 됩니다.</p></header>
   <div class="opts">
     <div class="opt"><span class="label">대전 방식</span><div class="seg" id="segMode"><button id="mAI" data-v="ai" aria-pressed="true">AI 대전</button><button id="m2P" data-v="2p">2인 대전 (한 키보드)</button><button id="mNet" data-v="net">온라인 대전</button><button id="mCup" data-v="cup">월드컵</button><button id="mCCup" data-v="ccup">클럽 컵</button><button id="mPK" data-v="pk">승부차기</button></div></div>
     <div class="opt" id="optLen"><span class="label">경기 시간</span><div class="seg" id="segLen"><button id="len180" data-v="180">3분</button><button id="len300" data-v="300" aria-pressed="true">5분</button><button id="len480" data-v="480">8분</button></div></div>
     <div class="opt" id="optDiff"><span class="label">AI 난이도</span><div class="seg" id="segDiff"><button id="dEasy" data-v="easy">쉬움</button><button id="dNormal" data-v="normal" aria-pressed="true">보통</button><button id="dHard" data-v="hard">어려움</button></div></div>
+  </div>
+  <details class="more" id="moreOpts"><summary>세부 설정 <small>템포 · 커서 · 이름 · 그래픽 · 소리</small></summary><div class="opts">
     <div class="opt" id="optTempo"><span class="label">경기 템포</span><div class="seg" id="segTempo"><button data-v="slow">느림</button><button data-v="normal" aria-pressed="true">보통</button><button data-v="fast">빠름</button></div></div>
     <div class="opt"><span class="label">커서 전환</span><div class="seg" id="segCursor"><button data-v="manual" aria-pressed="true">수동 (S키)</button><button data-v="auto">자동</button></div></div>
     <div class="opt"><span class="label">선수 이름</span><div class="seg" id="segNames"><button data-v="real">실명</button><button data-v="alias">가명</button></div></div>
@@ -71,7 +73,7 @@
     <div class="opt touchonly"><span class="label">버튼 크기</span><div class="seg" id="segBtnSize"><button data-v="small">작게</button><button data-v="normal">보통</button><button data-v="large">크게</button></div></div>
     <div class="opt touchonly"><span class="label">버튼 투명도</span><div class="seg" id="segBtnAlpha"><button data-v="light">연하게</button><button data-v="normal">보통</button><button data-v="solid">진하게</button></div></div>
     <div class="opt"><span class="label">소리</span><div class="seg" id="segSnd"><button id="sOn" data-v="on" aria-pressed="true">켜기</button><button id="sOff" data-v="off">끄기</button></div></div>
-  </div>
+  </div></details>
   <section class="net" id="netPanel" hidden>
     <div class="row"><button class="ghost" id="hostBtn">방 만들기</button><span class="label">또는 친구의 코드로</span><input id="codeIn" placeholder="코드" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="방 코드"><button class="ghost" id="joinBtn">참가</button></div>
     <div class="codebox" id="codeBox" hidden><span class="label">방 코드</span><span class="code" id="codeTxt"></span><button class="ghost" id="copyBtn">복사</button></div>
@@ -118,7 +120,7 @@
 </div></div>
 <div id="htStats" class="htstats" hidden><div class="eyebrow">하프타임</div><div class="final"><div class="fn"><i id="hC0b"></i><span id="hN0b"></span></div><div class="fs" id="hScore">0 : 0</div><div class="fn"><i id="hC1b"></i><span id="hN1b"></span></div></div><div class="rstats" id="hRows"></div></div>
 <div id="pause" class="overlay" hidden><div class="card pausecard">
-  <div><div class="eyebrow">일시정지 · 전술 · 교체 <span id="perfInfo"></span></div><h2>잠깐 쉬어갑니다</h2></div>
+  <div><div class="eyebrow">일시정지 · 전술 · 교체</div><h2>잠깐 쉬어갑니다</h2></div>
   <div class="pausegrid"><div class="pcol">
   <section class="tacbox" id="pauseTac" hidden>
     <div class="tacside"><span class="label">전술</span><div class="tacrow"><select id="ptacForm" aria-label="포메이션"></select><select id="ptacLine" aria-label="수비 라인"></select><select id="ptacStyle" aria-label="공격 성향"></select><select id="ptacPress" aria-label="압박"></select></div></div>
@@ -130,6 +132,7 @@
     <div><span class="who p1">공격</span><kbd>S</kbd> 짧은 패스 · <kbd>A</kbd> 롱패스 · <kbd>W</kbd> 스루(길게 = 멀리) · <kbd>D</kbd> 길게 슛 · <kbd>Q</kbd>+<kbd>D</kbd> 칩슛 · <kbd>Z</kbd>+<kbd>D</kbd> 감아차기 · <kbd>Q</kbd> 침투 요청(길게 누르다 떼면 방향키 쪽) · <kbd>Q</kbd>+<kbd>S</kbd> 주고 뛰기 · <kbd>C</kbd> 동료 호출(두 번 = 두 명)·오는 패스엔 흘리기 · <kbd>D</kbd> 모으다 <kbd>S</kbd> 페이크 슛 · <kbd>Z</kbd>+<kbd>A</kbd> 땅볼 크로스 · 오는 패스에 미리 누르면 원터치 · <kbd>Shift</kbd> 치달 · <kbd>X</kbd> 개인기 · <kbd>E</kbd> 질주 · 세트피스: 방향키 조준 → <kbd>A</kbd>/<kbd>D</kbd>/<kbd>S</kbd> · 코너킥 <kbd>1</kbd>~<kbd>4</kbd> 작전·<kbd>C</kbd> 짧게 · 경기 중 <kbd>1</kbd> 팀 압박 <kbd>2</kbd> 트랩 <kbd>3</kbd> 공격수 추가 <kbd>4</kbd> 박스로</div>
     <div><span class="who p1">수비</span><kbd>Space</kbd>(또는 <kbd>D</kbd> 탭) 태클 · <kbd>D</kbd> 누른 채 압박 · <kbd>A</kbd> 슬라이딩 · <kbd>S</kbd> 커서 전환 · <kbd>W</kbd> 골키퍼 나오기 · <kbd>Q</kbd> 동료 압박 · <kbd>C</kbd> 자세 낮추기 · <kbd>Shift</kbd> 뒤쪽 수비수 · 상대와 부딪히면 자동 몸싸움</div>
     <div class="ph"><span class="who">폰</span>왼쪽 화면 아무 데나 누르고 밀면 조이스틱 · 버튼을 누른 채 밀면 다른 동작: 패스 ▲ 로빙·▼ 주고 뛰기·◀▶ 동료 호출(오는 패스엔 흘리기), 스루는 길게 누르면 멀리·▲ 침투 요청, 스루 ▼ 땅볼 크로스, 슛 ▲ 칩슛·▼ 감아차기·◀▶ 페이크 슛, 질주 = 밀면 개인기 · 오는 패스에 미리 누르면 원터치 · 길게 누를수록 세게 · 수비 땐 전환 / 슬라이딩 / 태클(누른 채 압박), 질주 ▲ 키퍼 나오기·옆으로 = 동료 압박 · 코너킥은 작전 버튼·패스 ◀▶ 짧게 · '작전' 버튼 = 퀵 전술</div>
+    <details class="more"><summary>세부 정보</summary><p class="perf" id="perfInfo"></p></details>
   </div>
   </div></div>
 </div></div>

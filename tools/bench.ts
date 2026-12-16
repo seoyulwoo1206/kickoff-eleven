@@ -74,14 +74,15 @@ function shotBench(acc: number[][]) {
   });
 }
 // 3) 수비: 상대가 공을 가지면 가장 가까운 내 선수로 압박(pass 홀드)만 → 4초 안 회수율
+const STICK = process.argv.includes('--stick');
 function defenseBench(acc: number[]) {
   const s = mk(true), I = s.INP[0]; let trial = 0, won = 0, tsum = 0, guard = 0, byMe = 0;
   while (trial < N / 2 && guard++ < 4000) {
     if (!untilLive(s, () => !!s.ball.owner && s.ball.owner.t === 1 && s.ball.owner.role !== 'GK' && s.M.protect <= 0)) continue;
     const h = s.HU[0]!; const list = s.team[0].filter(q => q.role !== 'GK').sort((a, b) => d(a, s.ball) - d(b, s.ball)); h.ctrl = list[0];
     I.tx = 0; I.ty = 0; keyDown(I, 'shoot'); let got = false;
-    for (let i = 0; i < 240; i++) { step(s, STEP); s.ev.length = 0; const o = s.ball.owner; if (o && o.t === 0) { got = true; if (o === h.ctrl) byMe++; tsum += i / 60; break; } if (s.M.phase !== 'live') break; }
-    keyUp(I, 'shoot'); if (got) won++; trial++;
+    for (let i = 0; i < 240; i++) { if (STICK) { const o = s.ball.owner ?? s.ball, c = h.ctrl!, a = Math.round(Math.atan2(o.y - c.y, o.x - c.x) / (Math.PI / 4)) * (Math.PI / 4); I.tx = Math.cos(a); I.ty = Math.sin(a); } /* --stick: 키보드처럼 8방향으로 공 가진 상대 쪽 방향키를 같이 누른다 (63차) */ step(s, STEP); s.ev.length = 0; const o = s.ball.owner; if (o && o.t === 0) { got = true; if (o === h.ctrl) byMe++; tsum += i / 60; break; } if (s.M.phase !== 'live') break; }
+    keyUp(I, 'shoot'); I.tx = 0; I.ty = 0; if (got) won++; trial++;
   }
   acc[0] += won; acc[1] += trial; acc[2] += tsum; acc[3] += byMe;
 }
@@ -90,4 +91,4 @@ const pres: Record<string, Record<string, number>> = { short: {}, thru: {} }, sa
 for (let k = 0; k < SEEDS; k++) { seed = SEED + k; rnd = mulberry32(seed); passBench(pres); shotBench(sacc); defenseBench(dacc); }
 passReport(pres);
 SHOTS.forEach(([dist, power], si) => console.log(`슛 ${dist}m 파워 ${power}: ${(sacc[si][0] / sacc[si][1] * 100).toFixed(0)}%`));
-console.log(`수비 회수(4초, 압박만): ${(dacc[0] / dacc[1] * 100).toFixed(0)}% (n=${dacc[1]}, 평균 ${(dacc[2] / Math.max(1, dacc[0])).toFixed(2)}초, 커서 선수가 직접 ${dacc[3]})`);
+console.log(`수비 회수(4초, ${STICK ? '압박 + 방향키' : '압박만'}): ${(dacc[0] / dacc[1] * 100).toFixed(0)}% (n=${dacc[1]}, 평균 ${(dacc[2] / Math.max(1, dacc[0])).toFixed(2)}초, 커서 선수가 직접 ${dacc[3]})`);

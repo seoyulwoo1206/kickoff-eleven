@@ -44,8 +44,8 @@ export function assistDir(s: Sim, p: Player, ux: number, uy: number): [number, n
     const q = intercept(s, p), L = Math.hypot(q.x - p.x, q.y - p.y); tx = q.x; ty = q.y;
     if (ball.passTarget === p && ball.z > 1.0) { if (L < 0.5) return [0, 0]; const dx = (tx - p.x) / L, dy = (ty - p.y) / L, ua = Math.atan2(uy, ux), ra = ua + angDiff(ua, Math.atan2(dy, dx)) * 0.97; return [Math.cos(ra), Math.sin(ra)]; } // 나한테 오는 뜬 공: 떨어질 자리로 가서 기다린다 (전엔 자리에 다 오면 누르고 있던 방향키대로 달려 나가 크로스를 놓쳤다 — 탭 크로스 첫 터치 92→77%)
     // (47차에 '방향키 쪽으로 나아가며 받기'를 시험했으나 뺐다: 공이 굴러가길 기다리는 사이 상대가 끊어 벤치 숏패스 수신 83 → 56%)
-    w = ball.passTarget === p ? (L > 2.5 ? 0.97 : 0.6) : ball.knock === p && L < 11 ? 0.95 : clamp(1 - L / 10, 0, 0.9); } // 내가 차 놓은 공은 스틱을 돌려도 먼저 줍는다
-  else if (o.t !== p.t) { tx = o.x + o.vx * 0.25; ty = o.y + o.vy * 0.25; const h = s.HU[p.t], just = !!(h && h.ctrl === p && h.lostT > 0 && d(p, o) < 3.5); w = just ? 0.85 : clamp(0.7 - d(p, o) / 10, 0, 0.7); if (just) { const dx = tx - p.x, dy = ty - p.y, L = Math.hypot(dx, dy) || 1, ua = Math.atan2(uy, ux), ta = Math.atan2(dy / L, dx / L); const ra = ua + angDiff(ua, ta) * w; return [Math.cos(ra), Math.sin(ra)]; } } // 방금 뺏긴 공은 스틱이 앞을 향해도 돌아본다
+    w = ball.passTarget === p ? (L > 2.5 ? 0.97 : 0.6) : ball.knock === p && L < 11 ? 0.95 : clamp(1 - L / PULL_LOOSE, 0, 0.85); } // 내가 차 놓은 공은 스틱을 돌려도 먼저 줍는다
+  else if (o.t !== p.t) { tx = o.x + o.vx * 0.25; ty = o.y + o.vy * 0.25; const h = s.HU[p.t], just = !!(h && h.ctrl === p && h.lostT > 0 && d(p, o) < 3.5); w = just ? 0.85 : clamp(PULL_OPP - d(p, o) / 12, 0, PULL_OPP); if (just) { const dx = tx - p.x, dy = ty - p.y, L = Math.hypot(dx, dy) || 1, ua = Math.atan2(uy, ux), ta = Math.atan2(dy / L, dx / L); const ra = ua + angDiff(ua, ta) * w; return [Math.cos(ra), Math.sin(ra)]; } } // 방금 뺏긴 공은 스틱이 앞을 향해도 돌아본다
   else return [ux, uy];
   const dx = tx - p.x, dy = ty - p.y, L = Math.hypot(dx, dy); if (L < 0.3 || w <= 0) return [ux, uy];
   const ax = dx / L, ay = dy / L, dot = ux * ax + uy * ay, mine = ball.passTarget === p || ball.knock === p;
@@ -123,6 +123,9 @@ function throwOpen(s: Sim, p: Player): Player | null {
 /** 흘리기(53차, 나한테 오는 땅볼 패스가 8m 안에 왔을 때 호출 키 — FC의 Let Ball Run / Dummy, 사람만): 공을 건드리지 않고 지나가게 둔다.
     공이 가는 쪽 뒤(2.5m ~ 굴러갈 거리 + 4m, 옆으로 2m + 거리×0.4 안)에 동료가 있으면 그 동료가 받는 선수(`passTarget`)·커서가 되고, 없으면 내가 돌아서 쫓는다(`ball.knock`).
     흘린 공은 마찰 배율 1로 구른다(사람 팀 패스의 1.8배 마찰이면 6m도 못 간다). 나에게 붙어 있던(3.5m 안) AI 수비수는 `DUM_PB` 확률로 속아 휘청인다(`stun` .4·`beatT` .9·`kickCD` .9 — 그동안 공에 발을 못 댄다). 안 속은 수비가 공이 가는 길에 서 있으면 그대로 뺏긴다 */
+/* 63차(키보드 조작감): 방향키대로 가게 — 공 없는 선수를 공·상대 쪽으로 끄는 보정을 줄였다(상대가 공을 가짐: 최대 0.7 → `PULL_OPP`, 흐르는 공: 10m → `PULL_LOOSE` m 안에서만).
+   대신 압박(슛 키)·자세 낮추기(C)를 누르고 있으면 방향키를 눌러도 따라붙는다(`HOLD_W`만큼 따라붙는 자리 쪽으로 — 전엔 방향키에서 손을 떼야만 따라붙었다) */
+const PULL_OPP = 0.4, PULL_LOOSE = 8, HOLD_W = 0.72, BRAKE = 1.35;
 const TURN_A = 0.6, TURN_R = 1.7; // 꺾는 터치: 방향키가 공 진행 방향에서 벗어난 각(rad)·공까지 거리(m)
 const DUM_PB = 0.7;
 export function dummy(s: Sim, h: Human, p: Player): boolean {
@@ -234,7 +237,10 @@ export function humanUpdate(s: Sim, h: Human, dt: number) {
   else if (p.spin > 0) { const sp0 = p.speed * 0.6; steer(p, Math.cos(p.dir) * sp0, Math.sin(p.dir) * sp0, dt); } // 룰렛 중엔 돌면서 전진
   else if (p.lunge > 0 && p.stun > 0 && !own) { const v = p.speed * 0.95 * (p.lunge / 0.34); steer(p, Math.cos(p.dir) * v, Math.sin(p.dir) * v, dt); } // 헛디딘 태클: 방향키와 상관없이 발을 뻗은 쪽으로 쓸려 간다 (역동작)
   else if (mag > 0.15) {
-    const [ux, uy] = own ? [mx / mag, my / mag] : assistDir(s, p, mx / mag, my / mag);
+    let [ux, uy] = own ? [mx / mag, my / mag] : assistDir(s, p, mx / mag, my / mag);
+    { const o = ball.owner; if (!own && o && o.t !== p.t && (I.down.shoot || I.down.jockey) && !(o.role === 'GK' && !o.atFeet) && d(p, o) < 14) { // 압박·자세 낮추기를 누른 채 방향키: 공과 우리 골 사이(가까우면 1.5m 앞)로 따라붙되 방향키 쪽으로 조금 튼다
+        const q = d(p, o), g = wx(0, p.t), gx = g - o.x, gy = CY - o.y, gl = Math.hypot(gx, gy) || 1, k = q < 2.6 ? 1.5 : 0.6, tx = o.x + gx / gl * k + o.vx * 0.2 - p.x, ty = o.y + gy / gl * k + o.vy * 0.2 - p.y, tl = Math.hypot(tx, ty);
+        if (tl > 0.35) { const ua = Math.atan2(my, mx), ra = ua + angDiff(ua, Math.atan2(ty, tx)) * HOLD_W; ux = Math.cos(ra); uy = Math.sin(ra); } } }
     const toMe = !own && !ball.owner && (ball.passTarget === p || (ball.knock === p && d(p, ball) > 2.5) || !!headSpot(s, p)); // 공중볼 경합도 전속 // 나한테 오는 패스·치달로 멀리 차 놓은 공은 질주 키 없이도 전속으로
     let sp = p.speed * (hands ? 0.5 : sprint || toMe ? 1.24 : 1) * (own ? 0.93 : 1) * (p.stun > 0 ? 0.4 : 1) * clamp(mag / 0.7, 0.45, 1) * (p.burst > 0 ? 1.12 : 1) * (kicking ? 0.6 : 1); // 스틱을 살짝 밀면 걷는다
     if (!own && !ball.owner && ball.knock !== p && d(p, ball) < 1.6 && ball.z < 1) sp *= 0.75; // 공 바로 앞에선 속도를 줄여 흘리지 않게 (내가 앞에 차 놓은 공은 전속으로 쫓는다)
@@ -247,7 +253,7 @@ export function humanUpdate(s: Sim, h: Human, dt: number) {
     else moveTo(p, o.x + o.vx * 0.2, o.y + o.vy * 0.2, sprint ? 1.3 : 1.05, dt);
   }
   else if (!own && ball.owner && ball.owner.t !== p.t && d(p, ball.owner) < 4.5) { const o = ball.owner; moveTo(p, o.x, o.y, 0.55, dt); } // 손 놓고 있어도 가까운 상대는 천천히 따라붙는다
-  else steer(p, 0, 0, dt);
+  else steer(p, 0, 0, dt, BRAKE);
   if (own) {
     if (I.press.pass || I.press.lob || I.press.through || I.press.shoot || I.press.chip) p.shield = 0.16; // 누른 순간 의도는 지켜준다: 떼기·와인드업 사이에 뺏기지 않는다
     if (kicking) return; // 와인드업 중엔 새 입력을 받지 않는다
@@ -342,9 +348,16 @@ export function humanUpdate(s: Sim, h: Human, dt: number) {
   }
 }
 /** 공(또는 공이 올 지점)에 가장 빨리 닿는 선수 */
+/** 전환 대상 점수(작을수록 좋다, 63차): 상대가 공을 가졌으면 '공 가진 상대가 0.5초 뒤 있을 자리의 골 쪽 1.5m'까지 가는 시간 — 이미 제쳐진(상대보다 우리 골에서 먼) 선수는 `SW_BEHIND`초 불리. 전엔 공까지 거리만 봐서 뒤에서 쫓아가는 선수가 잡혔다 */
+const SW_BEHIND = 0.45;
+function defKey(s: Sim, t: number): (p: Player) => number {
+  const { ball } = s, o = ball.owner; if (!o || o.t === t) return (p: Player) => interceptT(s, p);
+  const g = wx(0, t), gx = g - o.x, gy = CY - o.y, gl = Math.hypot(gx, gy) || 1, tx = o.x + o.vx * 0.5 + gx / gl * 1.5, ty = o.y + o.vy * 0.5 + gy / gl * 1.5, ol = wx(o.x, t);
+  return (p: Player) => Math.hypot(p.x - tx, p.y - ty) / p.speed + (wx(p.x, t) > ol + 1.5 ? SW_BEHIND : 0);
+}
 export function nearestToBall(s: Sim, h: Human, exclude?: Player | null) {
-  const { ball, team } = s;
-  const key = ball.owner ? (p: Player) => d(p, ball) / p.speed : (p: Player) => interceptT(s, p);
+  const { team } = s;
+  const key = defKey(s, h.t);
   const list = team[h.t].filter(p => p.role !== 'GK' && p !== exclude && !p.off).sort((a, b) => key(a) - key(b)); return list[0] || null;
 }
 /** 커서 전환 공통: key가 가장 작은 선수로. 1.2초 안에 다시 누르면 방금 거쳐 간 선수들은 건너뛴다(둘 사이만 오가지 않게). commit=false면 누가 될지만 알려 준다 */
@@ -355,7 +368,7 @@ function pickSwitch(s: Sim, h: Human, key: (p: Player) => number, commit = true)
   if (best && commit) { if (h.swT <= 0 || wrapped) h.swSeen.length = 0; if (h.ctrl) h.swSeen.push(h.ctrl); h.ctrl = best; h.lock = 1.2; h.swT = 1.2; }
   return best;
 }
-export function switchPlayer(s: Sim, h: Human) { const { ball } = s; pickSwitch(s, h, ball.owner ? p => d(p, ball) / p.speed : p => interceptT(s, p)); }
+export function switchPlayer(s: Sim, h: Human) { pickSwitch(s, h, defKey(s, h.t)); }
 /** 뒤쪽 수비수: 공에서 우리 골 쪽으로 (거리의 절반, 최대 18m) 내려간 지점에 가장 가까운, 공보다 골 쪽에 있는 선수 */
 const backKey = (s: Sim, h: Human) => {
   const { ball } = s, g = wx(0, h.t), ux = g - ball.x, uy = CY - ball.y, L = Math.hypot(ux, uy) || 1, k = Math.min(L * 0.5, 18), tx = ball.x + ux / L * k, ty = ball.y + uy / L * k, bl = wx(ball.x, h.t);
