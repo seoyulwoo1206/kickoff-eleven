@@ -68,6 +68,13 @@ export function runPending(s: Sim, p: Player, dt: number) {
     (판정 각도는 지금 속도와 0.28초 늦은 속도 사이 39°.) 민첩·볼 컨트롤·개인기 등급이 높을수록, 헛다리 직후일수록 잘 속고, 수비수의 반응·민첩이 높으면 덜 속는다. 서 있는 수비수는 속지 않는다 */
 // 드리블 돌파(사람이 조작하는 선수의 방향 전환에 AI 수비가 속는 정도). 43차에 낮춤 — 전엔 .42·1.5초·.45초·0.7초라 공격수는 방향 전환·헛다리·치달의 75~80%, 그냥 질주만 해도 67%가 뚫려 '제치고 슛'만 하게 됐다
 const CUT_BASE = 0.37, CUT_BEAT = 1.2, CUT_STUN = 0.36, CUT_CD = 0.8;
+/** 연속 돌파(64차, 사람이 조작하는 드리블러만): 수비 한 명을 제칠 때마다(헛디딘 태클·방향 전환에 속음) `Human.cutN`이 하나 오르고 CHAIN_T초 동안 남는다.
+    그동안 '다른' 수비수가 방향 전환에 속을 확률 ×CHAIN^n, AI 태클 성공 ×(1 + CHAIN_TK×n)(`tryTackle`, n은 3까지; 방금 제친 그 수비수에겐 안 건다) — 한 명은 전처럼 제치지만 셋·넷을 연달아 제치기는 어렵다.
+    녹화에서 한 선수가 센터서클에서 박스까지 수비 넷을 차례로 지나갔다(`tools/solo.ts --evade` 박스 진입 38%, 들어간 경우 제친 수비 4.7명) */
+export const CHAIN = 0.5, CHAIN_T = 6, CHAIN_TK = 0.45;
+export function chainOf(s: Sim, c: Player): number { const h = s.HU[c.t]; return h && h.ctrl === c && h.cutT !== undefined && s.M.tick - h.cutT < CHAIN_T * 60 ? Math.min(3, h.cutN ?? 0) : 0; }
+/** o = 제쳐진 수비수: 같은 수비수를 거듭 제친 것은 한 번으로 센다(1대1에선 전과 같다) */
+export function chainAdd(s: Sim, c: Player, o: Player) { const h = s.HU[c.t]; if (!h || h.ctrl !== c) return; const n0 = chainOf(s, c); if (n0 > 0 && h.cutO === o) { h.cutT = s.M.tick; return; } h.cutN = n0 + 1; h.cutT = s.M.tick; h.cutO = o; }
 export function dribbleCut(s: Sim) {
   const { ball, M, HU } = s, c = ball.owner ?? (ball.knock && d(ball.knock, ball) < 2.2 ? ball.knock : null); // 질주로 차 놓은 상태도 드리블로 본다
   if (!c || c.role === 'GK' || c.cutCD > 0 || M.phase !== 'live') return;
@@ -75,15 +82,15 @@ export function dribbleCut(s: Sim) {
   const sp = Math.hypot(c.vx, c.vy), ls = Math.hypot(c.lagVx, c.lagVy); if (sp < 3.2 || ls < 2.2) return;
   if ((c.vx * c.lagVx + c.vy * c.lagVy) / (sp * ls) > 0.78) return;
   { const I = s.INP[c.t], m = Math.hypot(I.mx, I.my); if (m < 0.5 || (I.mx * c.lagVx + I.my * c.lagVy) / (m * ls) > 0.78 || (I.mx * c.vx + I.my * c.vy) / (m * sp) < 0.6) return; } // 스틱을 실제로 꺾었을 때만 (몸에 부딪혀 속도가 틀어진 건 방향 전환이 아니다 — 이게 없으면 직진만으로 2분에 1골) // 39° 넘게 꺾었을 때
-  c.cutCD = CUT_CD; let beat = false;
+  c.cutCD = CUT_CD; let beat: Player | null = null; const ch = chainOf(s, c);
   for (const o of s.team[1 - c.t]) {
     if (o.off || o.role === 'GK' || o.stun > 0 || o.beatT > 0 || d(o, c) > 3.4 || Math.hypot(o.vx, o.vy) < 2) continue; // 이미 제쳐진 수비수는 다시 속지 않는다 (연속 방향 전환으로 묶어 두는 것 방지)
     const h = HU[o.t]; if (h && h.ctrl === o) continue; // 사람이 조작하는 수비수는 스스로 판단한다
     const diff = HU[o.t] ? 1 : clamp(DIFF[M.diff].react / 0.28, 0.6, 1.4); // 쉬움은 더 잘 속고 어려움은 덜 속는다
-    const pb = clamp((CUT_BASE + n(c.attrs.agi) * 0.25 + n(c.attrs.ctl) * 0.12 + (c.skill - 3) * 0.05 - n(o.attrs.rea) * 0.2 - n(o.attrs.agi) * 0.12 + (c.feint > 0 ? 0.25 : 0)) * diff, 0.08, 0.9);
-    if (s.rnd() < pb) { o.stun = Math.max(o.stun, c.feint > 0 ? CUT_STUN + 0.12 : CUT_STUN); o.beatT = CUT_BEAT; beat = true; } // 속으면 잠깐 휘청이고, 그 뒤 1.5초는 따라가기 급급하다
+    const pb = clamp((CUT_BASE + n(c.attrs.agi) * 0.25 + n(c.attrs.ctl) * 0.12 + (c.skill - 3) * 0.05 - n(o.attrs.rea) * 0.2 - n(o.attrs.agi) * 0.12 + (c.feint > 0 ? 0.25 : 0)) * diff * Math.pow(CHAIN, HU[c.t]!.cutO === o ? 0 : ch), 0.04, 0.9);
+    if (s.rnd() < pb) { o.stun = Math.max(o.stun, c.feint > 0 ? CUT_STUN + 0.12 : CUT_STUN); o.beatT = CUT_BEAT; beat = o; } // 속으면 잠깐 휘청이고, 그 뒤 1.5초는 따라가기 급급하다
   }
-  if (beat) c.burst = Math.max(c.burst, 0.8); // 제친 순간 치고 나간다
+  if (beat) { c.burst = Math.max(c.burst, 0.8); chainAdd(s, c, beat); } // 제친 순간 치고 나간다
 }
 /** 페이크 슛(52차, 사람만 — 슛을 모으는 중 패스 키 / 폰은 슛 버튼을 옆으로 밀기): 차는 동작(0.12초)만 하고 공을 끌어 방향키 쪽으로 꺾는다.
     슛할 만한 거리(골 34m 안)에서만 속는다: 골 쪽 앞 4.5m 안을 막은 AI 수비수는 슛을 막으려 발을 뻗다 휘청이고(`stun` .45·`beatT` 1.1초), 골 18m 안에서 13m 안의 AI 키퍼는 몸을 던진다(`stun` .9 — 그동안 선방 ×0.4·발밑 덮치기 없음).

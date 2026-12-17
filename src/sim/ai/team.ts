@@ -17,6 +17,7 @@ const LANE_R = 1.8, LANE_T = 0.7; // 길목 끊기: 패스가 이 거리(m) 안�
 function seen(s: Sim, c: Player) { const h = s.HU[c.t]; return h && h.ctrl === c ? { x: c.lagVx * 0.3, y: c.lagVy * 0.3 } : { x: c.vx * 0.25, y: c.vy * 0.25 }; }
 /** 드리블러 옆·뒤에 붙어 있으면(골 쪽 앞이 아니면) 드리블러와 우리 골 사이 1.3m 앞 지점으로 — 앞을 막아야 몸으로 세우고(integrate) 몸싸움·앞 태클이 된다.
     옆에서 1.1m 간격으로 따라만 가면 드리블러가 골문까지 걸어 들어갔다(스틱만 앞으로 16분에 7골) */
+const GS_BEHIND = 7, GS_SP = 6.5; /* GS_SP: 이보다 빨리 몰 때만(질주 드리블) — 천천히 몰 때까지 걸면 중원에서 공을 잡고 5초 버티는 비율이 35 → 5%로 떨어졌다 */
 function blockPt(p: Player, c: Player, t: number) {
   const gx = wx(0, t), ux = gx - c.x, uy = CY - c.y, L = Math.hypot(ux, uy) || 1, ax = ux / L, ay = uy / L;
   const fwd = (p.x - c.x) * ax + (p.y - c.y) * ay, lat = Math.abs((p.x - c.x) * -ay + (p.y - c.y) * ax);
@@ -66,6 +67,12 @@ export function teamAI(s: Sim, t: number, dt: number) {
   } else if (def) {
     let outlet: Player | null = null; for (const p of outs) if (p.role === 'FW' && (!outlet || p.bx > outlet.bx)) outlet = p; // 역습 출구: 가장 앞선 공격수
     const so = outs.filter(p => !h || p !== outlet || d(p, ball) < 5 || wx(ball.x, t) > 62).sort((a, b) => d(a, ball) - d(b, ball)); // 출구 공격수는 공이 코앞이거나 상대 진영 깊숙할 때만 압박에 가담
+    /* 64차 — 사람이 모는 드리블러를 막을 선수는 '공에 가까운 순'이 아니라 '골 쪽 앞에서 맞을 수 있는 순'으로 고른다: 드리블러의 골 쪽 앞(2 + 속도×0.5 m) 지점까지 거리 + 이미 뒤처진 선수 GS_BEHIND m + 제쳐진 선수 4m.
+       (dribbleCut의 방향 전환 판정도 같은 수비수는 한 번만 센다.) 전엔 방금 제쳐져 뒤에서 쫓는 선수가 가장 가깝다는 이유로 계속 추격·커버를 맡아, 앞의 수비수는 자기 마크만 보고 있었다(녹화: 수비 넷이 뒤에서 따라감). AI끼리는 그대로 */
+    if (carrier && !h && Math.hypot(carrier.vx, carrier.vy) > GS_SP) { const hc = HU[carrier.t]; if (hc && hc.ctrl === carrier) {
+      const gx = wx(0, t), ux = gx - carrier.x, uy = CY - carrier.y, L = Math.hypot(ux, uy) || 1, ax = ux / L, ay = uy / L, lead = 2 + Math.hypot(carrier.vx, carrier.vy) * 0.5, mx = carrier.x + ax * lead, my = carrier.y + ay * lead;
+      const key = (p: Player) => Math.hypot(p.x - mx, p.y - my) + ((p.x - carrier.x) * ax + (p.y - carrier.y) * ay < 0 ? GS_BEHIND : 0) + (p.beatT > 0 || p.stun > 0 ? 4 : 0);
+      so.sort((p, q) => key(p) - key(q)); } }
     chaser = so[0]; cover = so[1];
     if (!own) { // 노크온 공은 가장 먼저 닿는 선수가 쫓는다 (뒤에서 따라가는 선수가 아니라 앞에서 끊을 수 있는 선수)
       let bt = 1e9, bp: Player | null = null; for (const p of outs) { const tt = interceptT(s, p); if (tt < bt) { bt = tt; bp = p; } }
