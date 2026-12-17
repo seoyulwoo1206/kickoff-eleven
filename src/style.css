@@ -349,3 +349,5 @@ body.xtd #qtInfo{left:calc(var(--stx,12px) + 10px);top:calc(var(--sty,10px) + 74
 @media (pointer:coarse){#cmt{bottom:auto;top:max(46px,calc(env(safe-area-inset-top,0px) + 46px));font-size:12px;max-width:min(50vw,560px);white-space:normal;text-align:center;border-radius:14px;padding:4px 12px;box-sizing:border-box;max-height:calc(2.6em + 10px)}}
 @media (pointer:coarse) and (orientation:portrait){#cmt{max-width:88vw}}
 @media (pointer:coarse) and (orientation:portrait){#intro{padding-top:calc(env(safe-area-inset-top,0px) + 96px)}}
+/* 64차: 경기 중 키보드를 쓰는 동안 마우스 포인터 숨김 (main.ts — 마우스를 움직이면 body.nocur가 빠진다) */
+body.nocur,body.nocur *{cursor:none!important}

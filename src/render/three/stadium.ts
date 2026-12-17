@@ -68,24 +68,26 @@ function buildTrack() {
   const geo = new THREE.PlaneGeometry(W + GAP * 2, H + GAP * 2); geo.rotateX(-Math.PI / 2); geo.translate(CX, -0.01, CY);
   return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x2c4f2d, roughness: 1 }));
 }
-function buildBoards() {
-  const g = new THREE.Group(), hgt = 1.0;
+function buildBoards(): { group: THREE.Group; near: THREE.Object3D[] } {
+  const g = new THREE.Group(), hgt = 1.0, near: THREE.Object3D[] = [];
   const mats = ADS.map(ad => new THREE.MeshBasicMaterial({ map: adTexture(ad) }));
-  const strip = (x0: number, z0: number, x1: number, z1: number, i0: number) => {
+  const strip = (x0: number, z0: number, x1: number, z1: number, i0: number, isNear = false) => {
     const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz), n = Math.ceil(L / 10);
+    /* 판은 줄과 나란히, 경기장 안쪽을 본다 (64차 — 전엔 판마다 경기장 한가운데를 봐서 줄이 지그재그였다) */
+    let nx = -dz / L, nz = dx / L; if (nx * (CX - (x0 + x1) / 2) + nz * (CY - (z0 + z1) / 2) < 0) { nx = -nx; nz = -nz; }
     for (let i = 0; i < n; i++) {
       const f0 = i / n, f1 = Math.min(1, (i + 1) / n), len = L * (f1 - f0), geo = new THREE.PlaneGeometry(len, hgt);
       const mat = mats[(i + i0) % mats.length].clone(); mat.map = mat.map!.clone(); mat.map.repeat.set(len / 10, 1); mat.map.needsUpdate = true;
       const m = new THREE.Mesh(geo, mat); m.position.set(x0 + dx * (f0 + f1) / 2, hgt / 2 + 0.02, z0 + dz * (f0 + f1) / 2);
-      m.lookAt(CX, m.position.y, CY); m.rotateX(0.15); // 경기장 쪽을 보게, 위를 살짝 뒤로
-      m.castShadow = true; g.add(m);
-      const back = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 1 })); back.position.copy(m.position); back.quaternion.copy(m.quaternion); back.rotateY(Math.PI); back.translateZ(0.02); g.add(back);
+      m.lookAt(m.position.x + nx, m.position.y, m.position.z + nz); m.rotateX(0.15); /* 위를 살짝 뒤로 */
+      m.castShadow = true; g.add(m); if (isNear) near.push(m);
+      const back = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 1 })); back.position.copy(m.position); back.quaternion.copy(m.quaternion); back.rotateY(Math.PI); back.translateZ(0.02); g.add(back); if (isNear) near.push(back);
     }
   };
   strip(-8, -3.5, W + 8, -3.5, 0); // 먼 쪽 (x 증가 방향, 정면이 -z 반대... rotation으로 경기장 쪽을 보게)
-  strip(W + 8, H + 3.5, -8, H + 3.5, 2); // 가까운 쪽
+  strip(W + 8, H + 3.5, -8, H + 3.5, 2, true); // 가까운 쪽 — 중계 카메라에선 뒷면(검은 판)만 보이므로 scene이 숨긴다 (Stadium.near)
   strip(-4, H + 1, -4, -1, 1); strip(W + 4, -1, W + 4, H + 1, 3); // 골 뒤
-  return g;
+  return { group: g, near };
 }
 function buildGoals(): { group: THREE.Group; nets: Net[] } {
   const g = new THREE.Group(), nets: Net[] = [];
@@ -260,10 +262,11 @@ function buildSky() {
 }
 export function buildStadium(q: Quality): Stadium {
   const group = new THREE.Group(), wind = { value: 0 };
-  group.add(buildGround(), buildTrack(), buildPitch(wind), buildLines(), buildBoards(), buildFloodlights(), buildSky());
+  const boards = buildBoards();
+  group.add(buildGround(), buildTrack(), buildPitch(wind), buildLines(), boards.group, buildFloodlights(), buildSky());
   const goals = buildGoals(); group.add(goals.group);
   const stands = buildStands(q); group.add(stands.group);
-  return { group, nets: goals.nets, crowd: stands.crowd, crowdBase: stands.crowdBase, near: stands.near, bodies: stands.bodies, stands: stands.stands, paintCrowd: stands.paintCrowd, wind };
+  return { group, nets: goals.nets, crowd: stands.crowd, crowdBase: stands.crowdBase, near: [...stands.near, ...boards.near], bodies: stands.bodies, stands: stands.stands, paintCrowd: stands.paintCrowd, wind };
 }
 /** 그물 흔들림: 골 직후 뒤 그물이 출렁인다 */
 export function updateNets(nets: Net[], dt: number) {

@@ -5,10 +5,12 @@ import { shortCorner } from './quick';
 import type { Sim, Human, Player } from './types';
 import type { Inp } from '../input/actions';
 import { sfx, banner } from './events';
-import { gkHands, headSpot, passTo, kick, throwTo, throwPick, offsideLine, gain, knockOn, bigKnock, setKick, setShotAim, shortPass, shortPick, longPass, fakeShot, groundDist, throughPass, throughPlan, type ThruPlan, chipShot, shoot, slideTackle, slideCheck, standTackle, intercept, interceptT, queueKick, n } from './ball';
+import { gkHands, headSpot, landSpot, passTo, kick, throwTo, throwPick, offsideLine, gain, knockOn, bigKnock, setKick, setShotAim, shortPass, shortPick, longPass, fakeShot, groundDist, throughPass, throughPlan, type ThruPlan, chipShot, shoot, slideTackle, slideCheck, standTackle, intercept, interceptT, queueKick, n } from './ball';
 import { steer, chase, moveTo, gapY } from './move';
 import { bestAIPass } from './ai/carrier';
 
+/** 공중볼 자동 전환(64차, 수동 커서): 떨어질 자리 AIR_NEAR m 안에 우리 선수가 있고, 지금 커서 선수가 그보다 AIR_GAP m 넘게 멀 때만 */
+const AIR_NEAR = 25, AIR_GAP = 6;
 export function autoCursor(s: Sim, h: Human, dt: number) {
   const { ball, team, INP } = s;
   h.lock = Math.max(0, h.lock - dt);
@@ -21,6 +23,12 @@ export function autoCursor(s: Sim, h: Human, dt: number) {
   if (!own && ball.knock === h.ctrl) return; // 질주 드리블 중
   if (h.cursor === 'manual') { // 수동: 패스 받을 때, 공을 뺏긴 직후 한 번, 그리고 전환 키로만 바뀐다
     if (own && own.t !== h.t && h.had) { h.had = false; const nn = nearestToBall(s, h); if (nn) { h.ctrl = nn; h.lock = 0.6; } }
+    /* 64차 — 상대가 띄운 공(키퍼의 롱킥·롱패스·크로스)은 찬 순간 한 번, 떨어질 자리에 가장 가까운 선수로 넘긴다. 녹화에서 커서가 상대 키퍼 옆 공격수에 0.6~1.4초 남아 있다가 손으로 여러 번 눌러 옮겼다 */
+    if (!own && ball.lastTouch !== h.t && h.airK !== ball.shot && h.ctrl && !ball.isShot && (ball.z >= 1.5 || ball.vz >= 3)) {
+      h.airK = ball.shot; const L = landSpot(ball);
+      if (L) { let best: Player | null = null, bd = 1e9; for (const p of team[h.t]) { if (p.role === 'GK' || p.off) continue; const q = Math.hypot(p.x - L.hx, p.y - L.hy); if (q < bd) { bd = q; best = p; } }
+        if (best && best !== h.ctrl && bd < AIR_NEAR && Math.hypot(h.ctrl.x - L.hx, h.ctrl.y - L.hy) > bd + AIR_GAP) { h.ctrl = best; h.lock = 0.6; } }
+    }
     return;
   }
   if (h.lock > 0 || !h.ctrl) return;

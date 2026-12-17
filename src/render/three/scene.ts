@@ -277,7 +277,7 @@ export class ThreeRenderer implements IRenderer {
       if (!this.replay && !paused) this.pushFrame(sim, perf);
       let ball: { x: number; y: number; z: number; vx: number; vy: number; owner: Player | null };
       if (this.replay && this.loadFrame(sim, this.replayT)) { ball = this.rBall; sim.players.forEach((p, i) => this.models.get(p)!.update(this.pose[i], ball, perf)); }
-      else { ball = sim.ball; for (const m of this.models.values()) { m.root.visible = !m.p.off; if (!m.p.off) m.update(m.p, ball, perf); } }
+      else { ball = sim.ball; for (const m of this.models.values()) { /* 세리머니 클로즈업: 카메라 바로 앞(3.2m 안)에 선 다른 선수는 화면을 가리므로 안 그린다 (64차) */ m.root.visible = !m.p.off && !(this.celeCam && m.p !== sim.M.scorer && Math.hypot(m.p.x - this.camPos.x, m.p.y - this.camPos.z) < 3.2); if (!m.p.off) m.update(m.p, ball, perf); } }
       { // 드리블 터치(그림만 — 시뮬의 공은 몸 앞 0.75m에 붙어 있다): 차는 발이 앞으로 넘어올 때 공을 밀어 0.9m까지 굴러갔다가 따라잡혀 0.47m로 — 걸음에 맞춘 포물선. 평균 위치는 시뮬과 같다
         const D = this.drib, o = this.replay ? null : sim.ball.owner; let tx = 0, ty = 0;
         if (o && !o.off && o.spin <= 0 && o.kickWind <= 0 && o.slide <= 0 && o.stun <= 0 && sim.ball.z < 0.05 && M.setTaker !== o && M.dead !== o && Math.hypot(sim.ball.sx, sim.ball.sy) < 0.12) {
@@ -304,6 +304,7 @@ export class ThreeRenderer implements IRenderer {
       ctx.font = '800 16px "Barlow Condensed","Arial Narrow",sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffb627'; ctx.fillText('● REPLAY', cw - Math.max(16, ins.r), ch - bh / 2);
       return;
     }
+    if (this.celeCam) return; /* 세리머니 클로즈업엔 이름표·화살표·미니맵을 안 그린다 (64차 — 전 선수 이름표와 침투 화살표가 얼굴 위로 지나갔다) */
     const { players, HU, M, ball } = sim;
     for (const h of HU) { // 수비 중: Shift(뒤쪽 수비 전환)를 누르면 넘어갈 선수를 작은 빈 화살표로 미리 보여 준다
       if (!h || !h.ctrl || M.phase !== 'live' || M.so) continue; const bt = ball.owner ? ball.owner.t : ball.lastTouch; if (bt === h.t) continue;
@@ -353,6 +354,8 @@ export class ThreeRenderer implements IRenderer {
     // 침투 지시 화살표: 뛰는 동료 발 밑에서 지시 방향으로
     for (const p of players) {
       if (p.runT <= 0 || p.off) continue;
+      /* 64차: 내가 조작하는 선수·공을 뺏긴 뒤·경기가 멈춘 동안엔 안 그린다 (녹화에서 화살표가 커서 선수 이름을 가리고, 뺏긴 뒤와 골 세리머니·킥오프까지 남아 있었다) */
+      if (M.phase !== 'live' || HU.some(h => h && h.ctrl === p) || (ball.owner ? ball.owner.t : ball.lastTouch) !== p.t) continue;
       const a = this.toScreen(p.x, p.y, 0.05), b = this.toScreen(p.x + Math.cos(p.runDir) * 4.5, p.y + Math.sin(p.runDir) * 4.5, 0.05); if (!a.on) continue;
       const ang = Math.atan2(b.y - a.y, b.x - a.x), len = Math.hypot(b.x - a.x, b.y - a.y);
       ctx.save(); ctx.globalAlpha = clamp(p.runT / 0.4, 0, 1) * 0.95; ctx.translate(a.x, a.y); ctx.rotate(ang);
@@ -386,6 +389,8 @@ export class ThreeRenderer implements IRenderer {
       if (p.off || HU.some(h => h && h.ctrl === p) || !(tagAll || p === ball.owner || p === tagRecv)) continue;
       const hp = this.toScreen(p.x, p.y, 2.0), fp = this.toScreen(p.x, p.y, 0); if (!hp.on) continue;
       const hpx = fp.y - hp.y; if (hpx < 26 || hp.x < -20 || hp.x > cw + 20 || hp.y < 0 || hp.y > ch) continue;
+      /* 64차: 내 커서 선수의 이름과 겹치는 이름표(맞붙은 상대)는 뺀다 — 둘이 포개져 둘 다 못 읽었다 */
+      if (!tagAll && HU.some(h => { if (!h || !h.ctrl) return false; const c = this.toScreen(h.ctrl.x, h.ctrl.y, 2.0); return Math.abs(c.x - hp.x) < 90 && Math.abs(c.y - hp.y) < 26; })) continue;
       const a = clamp((hpx - 26) / 30, 0.35, 0.85), kit = M.kit[p.t];
       ctx.globalAlpha = tagAll ? a : Math.max(a, 0.8); ctx.fillStyle = 'rgba(9,17,27,.6)'; const txt = `${p.num} ${displayName(p, opts.names)}`, w = ctx.measureText(txt).width + 12, x0 = hp.x - w / 2, y0 = hp.y - 16;
       ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x0, y0, w, 15, 4); else ctx.rect(x0, y0, w, 15); ctx.fill(); ctx.fillStyle = p.role === 'GK' ? kit.gk : kit.c1; ctx.fillRect(x0 + 4, y0 + 13, w - 8, 1.5); // 팀 색 밑줄

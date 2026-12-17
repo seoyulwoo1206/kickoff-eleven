@@ -287,6 +287,9 @@ installKeyboard({ inp: INP, isPlaying: () => state === 'play', hasLocalP2: () =>
 AIM.of = t => (NET.role ? (t === LOCAL() ? INP[0] : null) : INP[t] ?? null);
 installTouch(INP[0], () => { if (!isTouch) { isTouch = true; document.body.classList.add('touch'); if (state === 'play' || state === 'paused') $('touch').hidden = false; } }, () => ({ stickSprint: opts.stickSprint, attack: touchAttack(), relabel: relabelTouch }));
 if (isTouch) document.body.classList.add('touch');
+/* 마우스 포인터: 경기 중 키를 누르면 숨기고 마우스를 움직이면 다시 보인다 (64차 — 녹화 화면 한가운데에 포인터가 계속 떠 있었다) */
+addEventListener('keydown', () => { if (state === 'play') document.body.classList.add('nocur'); });
+addEventListener('mousemove', () => document.body.classList.remove('nocur'));
 applyTouchStyle(opts.btnSize, opts.btnAlpha);
 window.addEventListener('blur', () => { for (const I of INP) dropKeys(I); if (state === 'play' && !NET.ready) pauseGame(); }); // 온라인에선 창 포커스만 잃어도 상대를 기다리게 하지 않는다
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') pauseGame(); setAway(); });
