@@ -60,12 +60,13 @@ export function installTouch(I: Inp, onTouch: () => void, getOpts: () => TouchOp
       if (dir === 'l' || dir === 'r') { alt = 'jockey'; tap('jockey'); return '호출'; } // 옆으로: 동료 호출 (C 탭)
       alt = 'lob'; keyDown(I, 'lob'); I.holdT.lob = held; return '로빙'; // 위로: 누른 시간은 이어받는다 (길게 = 멀리)
     }); }
-  // 슛 / 태클: 공격 때 누른 채 ↑ 칩슛(Q를 누른 채 슛)·↓ 감아차기(Z를 누른 채 슛)
-  { let mod: Act | null = null;
-    bindBtn($('bB'), () => { mod = null; keyDown(I, 'shoot'); }, () => { keyUp(I, 'shoot'); if (mod) { const m = mod; window.setTimeout(() => keyUp(I, m), 90); } mod = null; }, dir => {
+  // 슛 / 태클: 공격 때 누른 채 ↑ 칩슛(Q를 누른 채 슛)·↓ 감아차기(Z를 누른 채 슛)·→ 파워 슛(Q+Z)·← 페이크. 두 번 톡톡 = 땅볼 슛(D D)
+  { let mods: Act[] = [];
+    bindBtn($('bB'), () => { mods = []; keyDown(I, 'shoot'); }, () => { keyUp(I, 'shoot'); if (mods.length) { const ms = mods; window.setTimeout(() => { for (const m of ms) keyUp(I, m); }, 90); } mods = []; }, dir => {
       if (!getOpts().attack) return;
-      if (dir === 'l' || dir === 'r') { keyDown(I, 'pass'); window.setTimeout(() => keyCancel(I, 'pass'), 60); return '페이크'; } // 옆으로: 페이크 슛(52차) — 슛을 모으는 중 패스 키. 뗀 것으로 치지 않게 거둔다(패스가 나가지 않게)
-      mod = dir === 'u' ? 'run' : 'chip'; keyDown(I, mod); return dir === 'u' ? '칩슛' : '감아차기';
+      if (dir === 'l') { keyDown(I, 'pass'); window.setTimeout(() => keyCancel(I, 'pass'), 60); return '페이크'; } // 왼쪽: 페이크 슛(52차) — 슛을 모으는 중 패스 키. 뗀 것으로 치지 않게 거둔다(패스가 나가지 않게)
+      if (dir === 'r') { mods = ['run', 'chip']; keyDown(I, 'run'); keyDown(I, 'chip'); return '파워'; } // 오른쪽: 파워 슛(66차, FC 모바일 — Q+Z를 누른 채 슛)
+      mods = [dir === 'u' ? 'run' : 'chip']; keyDown(I, mods[0]); return dir === 'u' ? '칩슛' : '감아차기';
     }); }
   // 스루 / 슬라이딩 (수비 땐 롱패스 키 = 슬라이딩). 공격 땐 떼는 순간 스루패스 — 누른 채 위로 밀면 스루 대신 침투 요청(Q 탭)이라 누르는 순간엔 못 찬다
   { let k: Act | null = null, run = false, low = false;

@@ -431,13 +431,23 @@ export function chipShot(s: Sim, p: Player) {
   const L = Math.abs(gx - ball.x) + 0.8, T = clamp(L / 15, 0.9, 1.5), vz = G * T / 2, sp = L / T;
   const ty = CY + (s.rnd() - 0.5) * (3.5 - n(p.attrs.fin) * 2) + (k.y < CY ? 1.2 : -1.2);
   const dx = gx - ball.x, dy = ty - ball.y, q = Math.hypot(dx, dy) || 1;
-  p.dir = Math.atan2(dy, dx); kick(s, p, dx / q * sp, dy / q * sp, vz); ball.isShot = true; xtEv(s, 'shot', p.t, p.num, p.x, p.y); M.stats.shots[t]++; k.reactT = 0.3;
+  p.dir = Math.atan2(dy, dx); kick(s, p, dx / q * sp, dy / q * sp, vz); ball.isShot = true; ball.shotK = 2; xtEv(s, 'shot', p.t, p.num, p.x, p.y); M.stats.shots[t]++; k.reactT = 0.3;
+}
+const LOW_VZ = 3.6, FIN_WIDE = 0.65;
+/** 땅볼 슛으로 바꾸기(66차, DD): 방금 찬 일반 슛이 아직 발 앞(5m 안)이면 낮고 조금 빠른 궤적으로 바꾼다 — 슛 키를 뗀 뒤 `DD_T` 안에 한 번 더 누른 경우(준비 동작 중이면 `humanUpdate`가 처음부터 땅볼로 찬다) */
+export function lowShotNow(s: Sim, p: Player): boolean {
+  const { ball } = s; if (!ball.isShot || ball.owner || ball.kicker !== p || (ball.shotK ?? 0) !== 0 || d(p, ball) > 5) return false;
+  ball.vx *= 1.05; ball.vy *= 1.05; ball.vz = Math.min(ball.vz, 1.4 + s.rnd() * 1.6); ball.shotK = 3; return true;
 }
 /** 약발로 차는가: 목표 방향이 몸 기준으로 주발 반대쪽에 있으면 */
 function weakFoot(p: Player, aimAng: number) { const rel = angDiff(p.dir, aimAng); return p.foot === 'R' ? rel < -0.25 : rel > 0.25; }
 /** 슛. finesse면 감아차기(휘고 느리고 정확), 공중볼이면 발리(세고 부정확) */
-export function shoot(s: Sim, p: Player, power: number, aimY: number, finesseIn = false) {
-  let finesse = finesseIn;
+/** 슛 종류(66차 — FC 온라인·EA FC 패드·FC 모바일의 조합을 따름): 0 일반(D) · 1 감아차기(Z+D) · 2 칩슛(Q+D, `chipShot`) · 3 땅볼 슛(D 뒤 D 한 번 더) · 4 파워 슛(Q+Z+D) · 5 아웃프런트(C+D).
+    감아차기: 느리고 정확, 안으로 휜다. 땅볼: 낮고 조금 빠르며 끝까지 모아도 뜨지 않는다(멀면 땅에 튄다). 파워: 가장 빠르지만 준비 동작이 길고(`PWR_WIND`, 그동안 뺏길 수 있다) 압박·과충전에 약하다.
+    아웃프런트: 주발 바깥으로 차 반대로 휜다 — 약발 쪽 각도에서도 약발 감점이 없다. AI는 0·1만 쓴다(난수 소비가 같아 AI끼리 경기는 그대로) */
+export const SHOT_NAME = ['', '감아차기', '칩슛', '땅볼 슛', '파워 슛', '아웃프런트'];
+export function shoot(s: Sim, p: Player, power: number, aimY: number, kindIn: boolean | number = false) {
+  let kind = kindIn === true ? 1 : kindIn === false ? 0 : kindIn, finesse = kind === 1;
   const { ball, M, team, HU } = s;
   const t = p.t, A = p.attrs, gx = t === 0 ? W + 0.3 : -0.3;
   const dist = Math.hypot(gx - p.x, CY - p.y);
@@ -453,26 +463,37 @@ export function shoot(s: Sim, p: Player, power: number, aimY: number, finesseIn 
   }
   let ty = CY + (Math.abs(aimY) > 0.2 ? Math.sign(aimY) * 2.7 : (kp.y < CY ? 1 : -1) * 2.4); // 조준 없으면 키퍼 반대쪽 포스트 안쪽
   const volley = ball.z > 0.4;
-  if (M.spType === 'freekick' && M.protect > 0.3) finesse = true; // 프리킥은 감아찬다
+  if (M.spType === 'freekick' && M.protect > 0.3) { finesse = true; kind = 1; } // 프리킥은 감아찬다
+  const low = kind === 3, pwr = kind === 4, out = kind === 5;
+  if ((finesse || out) && HU[t]) ty += Math.sign(ty - CY) * FIN_WIDE; /* 휘는 슛은 포스트에 더 붙여 노린다 (사람만) */
   const aimAng = Math.atan2(ty - ball.y, gx - ball.x);
   let err = (s.rnd() * 2 - 1) * (0.35 + dist * 0.05) * (1.22 - A.fin / 100) * (1 + power * 0.5) * (1 + pressure(s, p) * 0.4);
-  if (power > 0.9) err *= 1 + (power - 0.9) * 6; // 끝까지 채우면(사람 풀파워) 많이 흔들린다
-  if (weakFoot(p, aimAng) && p.def) err *= 1 + (5 - p.def.weak) * 0.09;
-  if (finesse) err *= 0.7; if (volley) err *= 1.6; else err *= 1 + firstTime(s, p) * 0.6; // 원터치 슛(52차): 굴러온 공을 바로 차면 조금 덜 정확하다
+  if (power > 0.9) err *= 1 + (power - 0.9) * (low ? 2.5 : 6); // 끝까지 채우면(사람 풀파워) 많이 흔들린다
+  if (pwr && power > 0.8) err *= 1 + (power - 0.8) * 4; /* 파워 슛은 80%부터 흔들린다 (FC 모바일: 절반쯤만 채울 것) */
+  if (weakFoot(p, aimAng) && p.def && !out) err *= 1 + (5 - p.def.weak) * 0.09;
+  if (out) err *= 0.85; if (pwr) err *= (0.85 + Math.max(0, dist - 16) * 0.03) * (1 + pressure(s, p) * 0.7); /* 파워 슛은 16m 밖에서 거리만큼 더 흔들린다 */
+  if (finesse) err *= HU[t] ? 0.5 : 0.7; if (volley) err *= 1.6; else err *= 1 + firstTime(s, p) * 0.6; // 원터치 슛(52차): 굴러온 공을 바로 차면 조금 덜 정확하다
   if (p.sta < 0.4) err *= 1 + (0.4 - p.sta) * 0.8;
   if (!HU[t]) err *= DIFF[M.diff].err;
   ty = clamp(ty + err, CY - GH - 1.5, CY + GH + 1.5);
-  const sp = (19 + 16 * power) * (0.92 + n(A.pow) * 0.1) * (finesse ? 0.85 : 1) * (volley ? 1.08 : 1), dx = gx - ball.x, dy = ty - ball.y, q = Math.hypot(dx, dy);
+  const sp = (19 + 16 * power) * (0.92 + n(A.pow) * 0.1) * (finesse ? (HU[t] ? 0.88 : 0.85) : out ? 0.93 : low ? 1.04 : pwr ? 1.17 : 1) * (volley ? 1.08 : 1), dx = gx - ball.x, dy = ty - ball.y, q = Math.hypot(dx, dy);
   // 높이: 골라인을 지날 때의 목표 높이 zt를 정하고 거기 맞는 vz를 역산한다. 세게 찰수록 높고 들쭉날쭉(풀파워는 크로스바를 넘기도), 결정력이 좋으면 덜 흔들린다.
   // 예전 식 vz=1+power×4×(.3~.9)는 중력 22에서 최고 높이가 8~75cm라 전부 깔아 차는 슛이었다
-  let zt = 0.3 + power * 1.1 + (s.rnd() * 2 - 1) * (0.45 + power * 0.55) * (1.45 - A.fin / 100 * 0.6); if (power > 0.85) zt += (power - 0.85) * 1.4; if (finesse) zt = 0.9 + s.rnd() * 0.9; if (volley) zt += 0.3;
+  let zt = 0.3 + power * 1.1 + (s.rnd() * 2 - 1) * (0.45 + power * 0.55) * (1.45 - A.fin / 100 * 0.6); if (power > 0.85) zt += (power - 0.85) * 1.4; if (finesse) zt = (HU[t] ? 1.15 : 0.9) + s.rnd() * 0.9; if (volley) zt += 0.3;
+  if (low) zt = 0.1 + s.rnd() * 0.32; else if (pwr) zt = 0.5 + s.rnd() * 1.1 + Math.max(0, power - 0.8) * 5 * s.rnd(); else if (out) zt = 0.7 + s.rnd() * 0.9;
   zt = Math.max(0.05, zt);
   let T = q / sp; T = q / (sp * (1 - (0.05 + 0.0038 * sp) * T * 0.5)); // 공기저항으로 조금 늦게 도착
-  const vz = (zt + G * SG * T * T / 2) / T / (1 - (0.05 + 0.0038 * sp) * T * 0.3);
+  let vz = (zt + G * SG * T * T / 2) / T / (1 - (0.05 + 0.0038 * sp) * T * 0.3);
+  if (low) vz = Math.min(vz, LOW_VZ); /* 꼭대기 0.6m — 먼 거리에선 골 앞에서 땅에 튄다 */
   // 감아차기: 조준점 바깥쪽으로 향했다가 안으로 휘어 들어온다
-  const curlDir = finesse ? Math.sign(ty - CY) || 1 : 0, curl = finesse ? curlDir * (t === 0 ? 1 : -1) * (3.5 + n(A.fin) * 1.5) : 0;
-  const a0 = Math.atan2(dy, dx) + (finesse ? -curlDir * (t === 0 ? 1 : -1) * 0.14 : 0);
-  p.dir = a0; kick(s, p, Math.cos(a0) * sp, Math.sin(a0) * sp, vz, curl); ball.isShot = true; xtEv(s, 'shot', p.t, p.num, p.x, p.y); ball.shotT = dist / sp;
+  // 휘는 슛: 감아차기는 조준점 바깥으로 출발해 안으로, 아웃프런트는 안쪽(키퍼 쪽)으로 출발해 바깥 포스트로 휜다. 출발 각은 휘는 만큼(0.5·curl·T²) 맞춘다 —
+  // 66차 전의 감아차기는 0.14rad 고정이라 16m에서 조준점보다 1.2m 안쪽(키퍼 쪽)에 떨어져 일반 슛보다 안 들어갔다(9m 32% vs 65%). AI·프리킥 자동 감아차기는 예전 식 그대로(AI끼리 수치 유지)
+  const curlDir = finesse || out ? Math.sign(ty - CY) || 1 : 0, cs = t === 0 ? 1 : -1, kc = 3.5 + n(A.fin) * 1.5; let curl = 0, aOff = 0;
+  if (finesse && !HU[t]) { curl = curlDir * cs * kc; aOff = -curlDir * cs * 0.14; }
+  else if (finesse) { curl = -curlDir * cs * kc; aOff = curlDir * cs * Math.min(0.3, 0.5 * kc * T * T / q); }
+  else if (out) { const ko = kc + 0.7; curl = curlDir * cs * ko; aOff = -curlDir * cs * Math.min(0.3, 0.5 * ko * T * T / q); }
+  const a0 = Math.atan2(dy, dx) + aOff;
+  p.dir = a0; kick(s, p, Math.cos(a0) * sp, Math.sin(a0) * sp, vz, curl); ball.isShot = true; ball.shotK = kind; xtEv(s, 'shot', p.t, p.num, p.x, p.y); ball.shotT = dist / sp;
   kp.reactT = (HU[1 - t] ? 0.3 - n(kp.attrs.rea) * 0.08 : (0.32 - n(kp.attrs.rea) * 0.08) / DIFF[M.diff].gk) * (dist < 12 ? 0.8 : 1); // 키퍼 반응 지연
   M.stats.shots[t]++;
   if (dist < 30) crowdSwell(s, 0.1, 1.2);

@@ -27,7 +27,7 @@ function pick(w: number[], r: number) { let sum = 0; for (const x of w) sum += x
 export function lookBit(seed: number, n: number) { let x = (seed ^ Math.imul(n + 1, 0x9e3779b1)) >>> 0; x = Math.imul(x ^ (x >>> 16), 0x85ebca6b) >>> 0; x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35) >>> 0; return ((x ^ (x >>> 16)) >>> 0) / 4294967296; }
 export interface Look { skin: string; hair: string; seed: number; tone: number; }
 /** 선수별 겉모습 지정(48차, '닮은 느낌'만): 널리 알려진 특징을 [피부 톤 0~5, 머리색 0~7(`HAIR`), 머리 모양 0~6, 수염 0~4]로 적은 것 — 사진을 옮긴 것이 아니고 기억 기준이라 틀릴 수 있다.
-    머리 모양: 0 삭발 · 1 짧게 깎음 · 2 짧은 머리 · 3 앞을 세운 머리 · 4 긴 머리 · 5 곱슬(크게) · 6 묶은 머리 / 수염: 0 없음 · 1 까칠하게 · 2 턱수염 · 3 콧수염+턱 · 4 콧수염. 키 = 영문 이름(`nameEn`). 없는 선수는 팀 분포에서 고른다 */
+    머리 모양: 0 삭발 · 1 짧게 깎음 · 2 짧은 머리 · 3 앞을 세운 머리 · 4 긴 머리 · 5 곱슬(크게) · 6 묶은 머리 · 7 땋은 머리·드레드(66차) / 수염: 0 없음 · 1 까칠하게 · 2 턱수염 · 3 콧수염+턱 · 4 콧수염. 키 = 영문 이름(`nameEn`). 없는 선수는 팀 분포에서 고른다 */
 const OV: Record<string, [number, number, number, number]> = {
   "Son Heung-min": [1, 0, 2, 0], "Kim Min-jae": [1, 0, 2, 0], "Lee Kang-in": [1, 0, 2, 0], "Hwang Hee-chan": [2, 0, 1, 0],
   "Hwang In-beom": [1, 0, 2, 0], "Lee Jae-sung": [1, 0, 2, 0], "Oh Hyeon-gyu": [1, 0, 2, 0], "Seol Young-woo": [1, 0, 2, 0],

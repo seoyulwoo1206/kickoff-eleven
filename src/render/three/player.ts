@@ -97,6 +97,7 @@ export class PlayerModel {
         : style === 3 ? [cap(0.108, 0.136, 0.0995, 0.43, 0.5), blobGeo(0.058, 0.032, 0.072, 0.042, 0.118, 0, 8, 5)]
         : style === 4 ? [cap(0.108, 0.137, 0.1, 0.45), blobGeo(0.05, 0.085, 0.086, -0.068, -0.06, 0, 8, 6)]
         : style === 5 ? [(() => { const g = cap(0.119, 0.147, 0.112, 0.44, 0.46, -0.008, 0.008), A = g.attributes.position; for (let k = 0; k < A.count; k++) { const x = A.getX(k), y = A.getY(k), z = A.getZ(k), w = 1 + 0.045 * Math.sin(x * 190 + y * 130) * Math.cos(z * 170 + y * 90); A.setXYZ(k, x * w, y * w, z * w); } g.computeVertexNormals(); return g; })()]
+        : style === 7 ? [cap(0.111, 0.139, 0.103, 0.45, 0.5), ...[-0.062, -0.031, 0, 0.031, 0.062].map((z, k) => blobGeo(0.02, 0.07 + (k % 2) * 0.012, 0.02, -0.082 + Math.abs(z) * 0.42, -0.052 - (k % 2) * 0.01, z, 6, 5)), blobGeo(0.02, 0.05, 0.02, -0.02, -0.03, -0.094, 6, 4), blobGeo(0.02, 0.05, 0.02, -0.02, -0.03, 0.094, 6, 4)] /* 7(66차): 땋은 머리·드레드 — 뒤와 옆으로 가닥이 늘어진다 */
         : [cap(0.108, 0.136, 0.0995, 0.43, 0.5), blobGeo(0.036, 0.036, 0.036, -0.088, 0.088, 0, 7, 5)]), lam(p.hair));
       hairM.castShadow = true; this.head.add(hairM);
     }

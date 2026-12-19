@@ -14,7 +14,7 @@ import { displayName, shirtName } from '../../data/squads';
 import { lookOf } from '../../data/looks';
 import type { Kit } from '../../data/teams';
 import { backTarget } from '../../sim/human';
-import { setPreview, landSpot } from '../../sim/ball';
+import { setPreview, landSpot, SHOT_NAME } from '../../sim/ball';
 import { AIM, holdPick, fadePick } from '../aim';
 import { XT, drawMap } from '../../xt/view';
 
@@ -317,7 +317,8 @@ export class ThreeRenderer implements IRenderer {
         const ty2 = py - 10; ctx.fillStyle = h.col; ctx.beginPath(); ctx.moveTo(px, ty2 + 9); ctx.lineTo(px - 6, ty2); ctx.lineTo(px + 6, ty2); ctx.fill();
         ctx.font = '800 13px "Barlow Condensed","Arial Narrow",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillStyle = '#ffffff'; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 3; ctx.fillText((M.twoP ? h.tag + ' · ' : '') + displayName(c, opts.names), px, ty2 - 1); ctx.shadowBlur = 0;
         { const fp = this.toScreen(c.x, c.y, 0), bw = 30, bh = 3, bx = fp.x - bw / 2, by = fp.y + 4; ctx.fillStyle = 'rgba(9,17,27,.7)'; ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2); ctx.fillStyle = c.sta > 0.4 ? '#8fe3a3' : '#ff8a5c'; ctx.fillRect(bx, by, bw * c.sta, bh); } // 체력
-        if (h.charging) { const fp = this.toScreen(c.x, c.y, 0), bw = 44, bh = 6, bx = fp.x - bw / 2, by = fp.y + 10; ctx.fillStyle = 'rgba(9,17,27,.85)'; ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2); ctx.fillStyle = h.charge > 0.8 ? '#ff5a4e' : h.col; ctx.fillRect(bx, by, bw * h.charge, bh); ctx.fillStyle = '#fff'; ctx.fillRect(bx + bw * 0.8, by - 2, 1.5, bh + 4); }
+        if (h.charging) { const fp = this.toScreen(c.x, c.y, 0), bw = 44, bh = 6, bx = fp.x - bw / 2, by = fp.y + 10; ctx.fillStyle = 'rgba(9,17,27,.85)'; ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2); ctx.fillStyle = h.charge > 0.8 ? '#ff5a4e' : h.col; ctx.fillRect(bx, by, bw * h.charge, bh); ctx.fillStyle = '#fff'; ctx.fillRect(bx + bw * 0.8, by - 2, 1.5, bh + 4); if (h.mod) shotTag(ctx, fp.x, by + bh + 4, h.mod, 1); }
+        else if (h.shotK && h.shotAt !== undefined && M.tick - h.shotAt < 54 && M.tick >= h.shotAt) { const fp = this.toScreen(c.x, c.y, 0); shotTag(ctx, fp.x, fp.y + 12, h.shotK, 1 - (M.tick - h.shotAt) / 54); } /* 66차: 고른 슛 기술을 발밑에 잠깐 — 조합을 익히게 */
       } else { const cx2 = clamp(px, 24, cw - 24), cy2 = clamp(py, 24 + ins.t, ch - 24 - ins.b), a = Math.atan2(py - cy2, px - cx2); ctx.save(); ctx.translate(cx2, cy2); ctx.rotate(a); ctx.fillStyle = h.col; ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-6, -8); ctx.lineTo(-6, 8); ctx.fill(); ctx.restore(); }
     }
     // 받을 선수 표시(51차): 지금 패스를 누르면 받을 동료 머리 위에 빈 세모(청록 — 패스 키를 누르는 동안 채워짐), 스루패스가 닿을 자리에 땅 위 고리(노랑 — 스루 키를 누르는 동안 굵게, 누른 만큼 멀어진다).
@@ -411,4 +412,10 @@ export class ThreeRenderer implements IRenderer {
     for (const p of players) { if (p.off) continue; const kit = M.kit[p.t]; ctx.fillStyle = p.role === 'GK' ? kit.gk : kit.c1; const hh = HU.find(h => h && h.ctrl === p); ctx.beginPath(); ctx.arc(mx0 + p.x * mk, my0 + p.y * mk, (hh ? 3.4 : 2.5) * ds, 0, 7); ctx.fill(); ctx.strokeStyle = hh ? hh.col : 'rgba(6,12,10,.55)'; ctx.lineWidth = hh ? 1.6 : 0.8; ctx.stroke(); }
     ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(6,12,10,.7)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(mx0 + ball.x * mk, my0 + ball.y * mk, 2.2 * ds, 0, 7); ctx.fill(); ctx.stroke();
   }
+}
+
+/** 슛 종류 글자(66차): 모으는 동안 파워바 아래, 찬 뒤 0.9초 동안 발밑에 */
+function shotTag(ctx: CanvasRenderingContext2D, x: number, y: number, kind: number, a: number) {
+  const txt = SHOT_NAME[kind]; if (!txt) return; ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, a * 1.6)); ctx.font = '800 12px "Noto Sans KR","Barlow Condensed",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  const w = ctx.measureText(txt).width + 12; ctx.fillStyle = 'rgba(9,17,27,.78)'; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - w / 2, y, w, 17, 5); else ctx.rect(x - w / 2, y, w, 17); ctx.fill(); ctx.fillStyle = kind === 4 ? '#ff8a5c' : kind === 3 ? '#8fe3a3' : '#ffd166'; ctx.fillText(txt, x, y + 2.5); ctx.restore();
 }

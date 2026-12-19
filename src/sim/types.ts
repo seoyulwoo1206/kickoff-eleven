@@ -28,7 +28,7 @@ export interface Player {
 export interface Ball {
   x: number; y: number; z: number; vx: number; vy: number; vz: number;
   owner: Player | null; lastTouch: number; passTarget: Player | null; kicker: Player | null; thru: boolean; shotT: number; /* shotT: 슛이 골문까지 날아가는 시간 어림 (키퍼가 볼 시간) */ /* thru: 스루패스로 찬 공 (구르는 동안 더 먼저 닿는 동료가 있으면 받는 선수를 바꾼다) */
-  shot: number; isShot: boolean; spin: number; knock: Player | null;
+  shot: number; isShot: boolean; /** 슛 종류(66차, `ball.ts` `shoot`): 0 일반·1 감아차기·2 칩·3 땅볼·4 파워·5 아웃프런트 */ shotK?: number; spin: number; knock: Player | null;
   /** 패스 시도로 센 킥의 번호(`shot`) (54차): 받았을 때 아직 안 센 킥(머리로 넘김·걷어낸 공을 동료가 받음)이면 시도도 같이 센다 — 성공이 시도보다 많아지지 않게 */
   pa: number;
   /** 땅볼 마찰 배율 (51차): 사람 팀의 땅볼 패스는 `WT`배 — 세게 나가서 받는 자리에선 느려진다. 다른 선수가 건드리거나 뜨면 1 */
@@ -41,7 +41,7 @@ export interface Ball {
   setp: boolean;
 }
 export interface Human {
-  t: number; ctrl: Player | null; lock: number; charge: number; charging: boolean; /** 공중볼 자동 전환을 이미 본 킥 번호(`ball.shot`) — 64차 */ airK?: number; /** 연속 돌파(64차): 방향 전환으로 제친 횟수와 마지막으로 제친 틱 — `dribbleCut` */ cutN?: number; cutT?: number; cutO?: Player;
+  t: number; ctrl: Player | null; lock: number; charge: number; charging: boolean; /** 공중볼 자동 전환을 이미 본 킥 번호(`ball.shot`) — 64차 */ airK?: number; /** 연속 돌파(64차): 방향 전환으로 제친 횟수와 마지막으로 제친 틱 — `dribbleCut` */ cutN?: number; cutT?: number; cutO?: Player; /** 슛 기술(66차): ddT 땅볼 슛(D 한 번 더)을 받는 남은 시간·ddP 찬 선수·low 준비 동작 중 한 번 더 눌렀나 / shotK·shotAt 마지막으로 고른 슛 종류와 그 틱(화면 글자) */ ddT?: number; ddP?: Player | null; low?: boolean; shotK?: number; shotAt?: number;
   /** 치달 예약: 남은 시간(초)과 방향(rad, NaN = 방향키) — 차 놓은 공에 다시 닿는 순간 친다 */ chiT: number; chiA: number;
   second: boolean; gkRush: boolean; pressT: number; lostT: number; swSeen: Player[]; swT: number; swHold: boolean; armP: boolean; armL: boolean; /** 스루패스 키를 우리 공일 때 눌렀는가 (51차: 스루도 떼는 순간 나간다) */ armT: boolean; /** 52차 — 원터치: 나한테 오는 패스가 닿기 전에 뗀 키를 닿는 순간 실행한다. bufK 1 패스·2 롱패스·3 스루·4 슛, bufT 남은 시간, bufPw 세기, bufOpt(패스 1 = 주고 뛰기 / 롱패스 1 = 낮게 / 슛 1 = 감아차기·2 = 칩슛), bufM 온라인 게스트가 고른 받을 선수. preShot: 닿기 전부터 슛 키를 누르고 있다. fakeT: 페이크 슛을 쓴 뒤 남은 시간(그 안에 또 쓰면 덜 속는다). callAt: 호출 키를 누른 뒤 남은 시간(그 안에 또 누르면 둘째 동료도 부른다) */ bufK: number; bufT: number; bufPw: number; bufOpt: number; bufM: Player | null; preShot: boolean; fakeT: number; callAt: number; /** 53차 — runP: 방금 침투를 부른 동료(Q를 길게 누르다 떼면 그때 방향키 쪽으로 뛴다). goP·goT·goA: 주고 뛰기를 한 선수·방향을 바꿀 수 있는 남은 시간·패스를 준 방향 */ runP: Player | null; goP: Player | null; goT: number; goA: number; mod: number; zUsed: boolean; /** 키퍼가 공을 잡았을 때 조작 안내를 보여 준 횟수 (경기당 두 번까지) */ gkTips: number; /* armP·armL: 패스·롱패스 키를 우리 공일 때 눌렀는가 (수비 때 누른 키를 공을 뺏은 뒤 떼도 패스가 나가지 않게). mod: 슛을 모으는 동안 누른 보조 키 (1 감아차기, 2 칩슛) */ lockA: number; lockT: number; /* lockA·lockT: 세트피스를 찰 때 누르고 있던 방향키는 받는 선수의 이동으로 치지 않는다 (떼거나 방향을 바꿀 때까지, 최대 lockT초) */ /* 커서 전환: 방금 거쳐 간 선수들(1.2초 안에 다시 누르면 그다음 선수) */ /* lostT: 방금 공을 뺏긴 뒤 남은 시간 (그동안은 공을 돌아본다) */ col: string; tag: string; cursor: 'manual' | 'auto'; had: boolean; // pressT: 압박 지원(Q) 남은 시간
 }

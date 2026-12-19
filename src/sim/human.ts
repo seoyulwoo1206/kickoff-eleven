@@ -5,12 +5,16 @@ import { shortCorner } from './quick';
 import type { Sim, Human, Player } from './types';
 import type { Inp } from '../input/actions';
 import { sfx, banner } from './events';
-import { gkHands, headSpot, landSpot, passTo, kick, throwTo, throwPick, offsideLine, gain, knockOn, bigKnock, setKick, setShotAim, shortPass, shortPick, longPass, fakeShot, groundDist, throughPass, throughPlan, type ThruPlan, chipShot, shoot, slideTackle, slideCheck, standTackle, intercept, interceptT, queueKick, n } from './ball';
+import { gkHands, headSpot, landSpot, lowShotNow, passTo, kick, throwTo, throwPick, offsideLine, gain, knockOn, bigKnock, setKick, setShotAim, shortPass, shortPick, longPass, fakeShot, groundDist, throughPass, throughPlan, type ThruPlan, chipShot, shoot, slideTackle, slideCheck, standTackle, intercept, interceptT, queueKick, n } from './ball';
 import { steer, chase, moveTo, gapY } from './move';
 import { bestAIPass } from './ai/carrier';
 
 /** 공중볼 자동 전환(64차, 수동 커서): 떨어질 자리 AIR_NEAR m 안에 우리 선수가 있고, 지금 커서 선수가 그보다 AIR_GAP m 넘게 멀 때만 */
 const AIR_NEAR = 25, AIR_GAP = 6;
+/** 슛 기술(66차): DD_T 슛 키를 뗀 뒤 이 시간 안에 한 번 더 누르면 땅볼 슛 · PWR_WIND 파워 슛의 준비 동작(보통 슛 0.1초) — 그동안 보호가 없어 뺏길 수 있다 */
+const DD_T = 0.26, PWR_WIND = 0.36;
+/** 누르고 있는 조합이 고르는 슛 종류: Q+Z 파워(4) · Q 칩(2) · Z(또는 X) 감아차기(1) · C 아웃프런트(5) */
+function shotMod(I: Inp): number { return I.down.run && I.down.chip ? 4 : I.down.run ? 2 : I.down.chip || I.down.gkRush ? 1 : I.down.jockey ? 5 : 0; }
 export function autoCursor(s: Sim, h: Human, dt: number) {
   const { ball, team, INP } = s;
   h.lock = Math.max(0, h.lock - dt);
@@ -179,6 +183,8 @@ export function humanUpdate(s: Sim, h: Human, dt: number) {
   let mx = I.mx, my = I.my, mag = Math.hypot(mx, my); const sprint = I.down.sprint; let own = ball.owner === p;
   h.swT = Math.max(0, h.swT - dt); if (!I.down.pass) h.swHold = false; if (I.press.chip) h.zUsed = false;
   h.callAt = Math.max(0, h.callAt - dt); h.fakeT = Math.max(0, h.fakeT - dt);
+  // 땅볼 슛(66차, FC 온라인 DD): 슛 키를 뗀 뒤 DD_T 안에 한 번 더 누르면 낮고 빠른 슛 — 준비 동작 중이면 처음부터 땅볼로, 이미 발을 떠났으면 그 공을 낮춘다. 이 누름은 태클·새 슛으로 치지 않는다
+  if ((h.ddT ?? 0) > 0) { h.ddT! -= dt; const q = h.ddP; if (I.press.shoot && q) { let ok = false; if (q.kickWind > 0 && q.pending) { h.low = true; ok = true; } else ok = lowShotNow(s, q); if (ok) { h.shotK = 3; h.shotAt = M.tick; } h.ddT = 0; I.press.shoot = false; } }
   // 주고 뛰기 방향(53차): Q+패스를 준 뒤 0.6초 안에 방향키를 패스 방향과 다른 쪽(34° 넘게)으로 누르면 준 선수가 그쪽으로 뛴다 (안 누르면 골 쪽)
   if (h.goT > 0) { h.goT -= dt; const g = h.goP; if (!g || g.off || g === p || g.runT <= 0) h.goT = 0; else if (mag > 0.3 && Math.abs(angDiff(Math.atan2(my, mx), h.goA)) > 0.6) { g.runDir = Math.atan2(my, mx); g.runT = Math.max(g.runT, 2.2); h.goT = 0; } }
   // 침투 방향 지정(53차): Q를 0.25초 넘게 누르고 있다가 떼면, 방금 부른 동료가 그때의 방향키 쪽으로 뛴다 (탭이면 전처럼 골 쪽 대각선)
@@ -229,7 +235,7 @@ export function humanUpdate(s: Sim, h: Human, dt: number) {
   }
   const aim = mag > 0.15 ? Math.atan2(my, mx) : p.dir;
   if (I.press.run && !h.charging) { if (oursBall(s, h.t)) triggerRun(s, h, p, aim); else h.pressT = 2.5; } // 슛을 모으는 중의 Q는 칩슛 수식키(폰: 슛 버튼을 아래로 밀기) // Q: 우리 공이면 침투 요청, 아니면 동료 압박
-  if (I.press.jockey && own && !dead && !M.throwIn) callSupport(s, h, p, mag > 0.15 ? aim : null); // C: 동료 호출 (수비 때의 C는 자세 낮추기)
+  if (I.press.jockey && own && !dead && !M.throwIn && !h.charging) callSupport(s, h, p, mag > 0.15 ? aim : null); // C: 동료 호출 (수비 때의 C는 자세 낮추기)
   const kicking = p.kickWind > 0;
   // 이동
   if (dead) { // 공 뒤에 서서 조준 방향으로 돈다 (초당 6rad), 공은 놓인 자리에
@@ -287,7 +293,7 @@ export function humanUpdate(s: Sim, h: Human, dt: number) {
     // 원터치(52차): 나한테 오는 패스가 닿기 전에 뗀 패스·롱패스·스루·슛은 닿자마자 나간다. 슛 키를 누른 채 받으면 누른 시간만큼 이미 모은 것으로 친다. 전엔 닿기 전에 뗀 키는 버려져, 받은 뒤 다시 눌러야 했다
     if (h.bufK && !dead && !hands) { const k = h.bufK, pw = h.bufPw, op = h.bufOpt, bm = h.bufM && h.bufM !== p ? h.bufM : null; h.bufK = 0; h.bufT = 0; h.bufM = null; p.shield = Math.max(p.shield, 0.16);
       if (k === 1) kPass(pw, op === 1, bm); else if (k === 2) kLob(pw, op === 1); else if (k === 3) kThru(pw, bm);
-      else { const ay = mag > 0.15 ? my / mag : 0; queueKick(s, p, op === 2 ? () => chipShot(s, p) : () => shoot(s, p, 0.5 + pw * 0.5, ay, op === 1)); }
+      else { const ay = mag > 0.15 ? my / mag : 0; h.shotK = op; h.shotAt = M.tick; queueKick(s, p, op === 2 ? () => chipShot(s, p) : () => shoot(s, p, 0.5 + pw * 0.5, ay, op), op === 4 ? PWR_WIND : 0.1); }
       h.charging = false; return; }
     if (h.preShot && I.down.shoot && !h.charging && !dead && !hands) { h.preShot = false; h.charging = true; h.charge = Math.min(1, I.holdT.shoot / 0.8); h.mod = 0; p.shield = Math.max(p.shield, 0.4); }
     const anyPress = I.press.pass || I.press.lob || I.press.through || I.press.shoot || I.press.switch || I.press.gkRush || I.down.pass || I.down.lob || I.down.shoot || I.down.through || I.rel.pass || I.rel.lob || I.rel.shoot || I.rel.chip || I.rel.through; // 떼는 틱(rel)도 입력 중: 빠지면 질주 중 패스가 노크온에 먹힌다
@@ -308,10 +314,10 @@ export function humanUpdate(s: Sim, h: Human, dt: number) {
     if (I.press.shoot) { h.charging = true; h.charge = 0; h.mod = 0; p.shield = Math.max(p.shield, 0.4); } // 슛은 누른 뒤 0.4초까지 지켜 준다: 게이지 절반 이하의 슛은 반드시 나간다 (.16초로는 모으는 사이 3번 중 2번을 뺏겼다). 끝까지 모으려면 공간이 있어야 한다
     if (h.charging && I.press.pass && !dead && !hands) { h.armP = false; h.charging = false; h.charge = 0; fakeShot(s, p, h); return; } // 페이크 슛(52차): 슛을 모으는 중 패스 키 — 차는 척만 하고 방향키 쪽으로 꺾는다 (떼도 패스는 안 나간다)
     if (h.charging) {
-      if (I.down.run) h.mod = 2; else if ((I.down.chip || I.down.gkRush) && h.mod < 1) h.mod = 1; // Q를 누른 채 슛 = 칩슛, Z(또는 X)를 누른 채 슛 = 감아차기 (FC 온라인)
+      { const md = shotMod(I); if (md === 4) h.mod = 4; else if (h.mod !== 4) { if (md === 2) h.mod = 2; else if (md === 1 && h.mod < 1) h.mod = 1; else if (md === 5 && h.mod === 0) h.mod = 5; } } // Q+슛 = 칩슛, Z(또는 X)+슛 = 감아차기 (FC 온라인) · 66차: Q+Z+슛 = 파워 슛, C+슛 = 아웃프런트 (EA FC 패드의 L1+R1·L2)
       if (I.down.chip) h.zUsed = true;
       if (I.down.shoot) h.charge = Math.min(1, h.charge + dt / 0.8);
-      if (I.rel.shoot || !I.down.shoot) { const pw = 0.5 + h.charge * 0.5, ay = mag > 0.15 ? my / mag : 0, md = h.mod; p.shield = Math.max(p.shield, 0.13); queueKick(s, p, md === 2 ? () => chipShot(s, p) : () => shoot(s, p, pw, ay, md === 1)); h.charging = false; h.charge = 0; }
+      if (I.rel.shoot || !I.down.shoot) { const pw = 0.5 + h.charge * 0.5, ay = mag > 0.15 ? my / mag : 0, md = h.mod; if (md !== 4) p.shield = Math.max(p.shield, 0.13); h.low = false; h.shotK = md; h.shotAt = M.tick; queueKick(s, p, md === 2 ? () => chipShot(s, p) : () => shoot(s, p, pw, ay, md === 0 && h.low ? 3 : md), md === 4 ? PWR_WIND : 0.1); if (md === 0) { h.ddT = DD_T; h.ddP = p; } h.charging = false; h.charge = 0; }
     }
   } else {
     if (h.charging) { h.charging = false; h.charge = 0; }
@@ -325,7 +331,7 @@ export function humanUpdate(s: Sim, h: Human, dt: number) {
       else if (I.rel.lob && h.armL) { const low = I.down.chip; if (low) h.zUsed = true; buf(2, clamp((I.holdT.lob - 0.1) / 0.5, 0, 1), low ? 1 : 0, null); }
       else if (I.rel.through && h.armT) buf(3, thruPw(I), 0, hinted(s, I, p, 2));
       if (I.press.shoot) h.preShot = true;
-      else if (I.rel.shoot && h.preShot) { h.preShot = false; if (I.down.chip) h.zUsed = true; buf(4, clamp(I.holdT.shoot / 0.8, 0, 1), I.down.run ? 2 : I.down.chip || I.down.gkRush ? 1 : 0, null); }
+      else if (I.rel.shoot && h.preShot) { h.preShot = false; if (I.down.chip) h.zUsed = true; buf(4, clamp(I.holdT.shoot / 0.8, 0, 1), shotMod(I), null); }
     }
     if (I.press.jockey && mineIn && dummy(s, h, p)) return; // 흘리기(53차): 나한테 오는 패스에 호출 키
     const tk = (I.press.shoot && !mineIn) || I.press.tackle; // 태클: 슛 키 탭 또는 태클 키(Space)
