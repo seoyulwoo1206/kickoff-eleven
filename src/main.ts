@@ -287,6 +287,8 @@ installKeyboard({ inp: INP, isPlaying: () => state === 'play', hasLocalP2: () =>
 AIM.of = t => (NET.role ? (t === LOCAL() ? INP[0] : null) : INP[t] ?? null);
 installTouch(INP[0], () => { if (!isTouch) { isTouch = true; document.body.classList.add('touch'); if (state === 'play' || state === 'paused') $('touch').hidden = false; } }, () => ({ stickSprint: opts.stickSprint, attack: touchAttack(), relabel: relabelTouch }));
 if (isTouch) document.body.classList.add('touch');
+/* 67차 시제품: 주소에 ?heads가 있으면 사실적인 머리 묶음을 받는다 — 받은 뒤 시작하는 경기부터 쓰인다 */
+if (/[?&]heads\b/.test(location.search)) void import('./render/three/heads').then(m => m.loadHeads());
 /* 마우스 포인터: 경기 중 키를 누르면 숨기고 마우스를 움직이면 다시 보인다 (64차 — 녹화 화면 한가운데에 포인터가 계속 떠 있었다) */
 addEventListener('keydown', () => { if (state === 'play') document.body.classList.add('nocur'); });
 addEventListener('mousemove', () => document.body.classList.remove('nocur'));

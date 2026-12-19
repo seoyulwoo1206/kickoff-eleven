@@ -6,7 +6,7 @@ import * as THREE from 'three';
    좌표: 선 자세(팔은 내림), +X 앞·Y 위·Z 옆(i=0 다리/팔이 −Z, 1이 +Z). 단위 m, 배율 1(키는 모델의 root 배율). 뼈 번호는 `BONE`. */
 export const BONE = { hips: 0, torso: 1, head: 2, thigh: 3, shin: 5, foot: 7, arm: 9, fore: 11 }; // thigh·shin·foot·arm·fore는 +i
 export const HIP_Y = 0.9, TORSO_Y = 1.02, HEAD_Y = 1.68, THIGH = 0.44, SHIN = 0.42, UARM = 0.28, FARM = 0.26, ARM_Y = 0.452, LEG_Z = 0.092, ARM_Z = 0.2, FOOT_X = 0.062, FOOT_Y = 0.048;
-export interface BodySpec { shirt: string; shorts: string; sock: string; band: string; skin: string; boot: string; gk: boolean; /** 체격(굵기 배율) */ bq: number; /** 몸통 앞·뒤 반쪽(유니폼 텍스처 좌표가 든 회전체, 몸통 뼈 기준 좌표) */ torso: [THREE.BufferGeometry, THREE.BufferGeometry] }
+export interface BodySpec { shirt: string; shorts: string; sock: string; band: string; skin: string; boot: string; gk: boolean; /** 체격(굵기 배율) */ bq: number; /** 사실적인 머리(67차 `heads.ts`)를 붙일 땐 귀·코 덩어리를 만들지 않는다 */ noFace?: boolean; /** 몸통 앞·뒤 반쪽(유니폼 텍스처 좌표가 든 회전체, 몸통 뼈 기준 좌표) */ torso: [THREE.BufferGeometry, THREE.BufferGeometry] }
 
 type W = [number, number, number]; // 뼈 a, 뼈 b, b의 몫(0~1)
 interface Ring { c: [number, number, number]; /** 앞(+)·뒤(−) 반지름, 옆 반지름 */ rf: number; rb: number; rz: number; col: string; sh?: number; w: W }
@@ -113,7 +113,7 @@ export function buildBody(sp: BodySpec): THREE.BufferGeometry {
   { const R = (y: number, r: number, wh: number, sh = 1): Ring => ({ c: [-0.004, y, 0], rf: r, rb: r * 1.04, rz: r * 0.98, col: sp.skin, sh, w: [BONE.torso, BONE.head, wh] });
     A.tube([R(1.47, 0.064, 0, 0.8), R(1.52, 0.055, 0, 0.86), R(1.575, 0.05, 0.5, 0.92), R(1.63, 0.051, 1)], 14); }
   // 귀·코 (머리 뼈)
-  { const w: W = [BONE.head, BONE.head, 0]; A.blob([-0.004, HEAD_Y - 0.004, 0.09], [0.016, 0.028, 0.012], sp.skin, w); A.blob([-0.004, HEAD_Y - 0.004, -0.09], [0.016, 0.028, 0.012], sp.skin, w); A.blob([0.09, HEAD_Y - 0.022, 0], [0.012, 0.017, 0.012], sp.skin, w); }
+  if (!sp.noFace) { const w: W = [BONE.head, BONE.head, 0]; A.blob([-0.004, HEAD_Y - 0.004, 0.09], [0.016, 0.028, 0.012], sp.skin, w); A.blob([-0.004, HEAD_Y - 0.004, -0.09], [0.016, 0.028, 0.012], sp.skin, w); A.blob([0.09, HEAD_Y - 0.022, 0], [0.012, 0.017, 0.012], sp.skin, w); }
   A.torso(sp.torso[0], 1, kT, ARM_Z * bq); A.torso(sp.torso[1], 2, kT, ARM_Z * bq);
   return A.build();
 }

@@ -9,6 +9,7 @@ import type { Player } from '../../sim/types';
 export interface PoseState { x: number; y: number; dir: number; vx: number; vy: number; run: number; kickCD: number; slide: number; dive: number; diveDir: number; stun: number; cele: boolean; role: string; i: number; kickWind: number; spin: number; feint: number; lunge: number; head: number; /** 오른팔을 머리 위로 든 정도 0~1 (심판의 카드·부심의 깃발) */ raise?: number; }
 import type { Kit } from '../../data/teams';
 import { kitTextures, faceTexture } from './textures';
+import { headFor, buildHead } from './heads';
 import { buildBody, HIP_Y, THIGH, SHIN, UARM, FARM, ARM_Y, ARM_Z, LEG_Z, FOOT_X, FOOT_Y } from './body';
 import { clamp } from '../../sim/util';
 import { lookBit, lookOv } from '../../data/looks';
@@ -88,9 +89,10 @@ export class PlayerModel {
     const headG = geo('head3', () => { const g = new THREE.SphereGeometry(1, 20, 16), A = g.attributes.position;
       for (let k = 0; k < A.count; k++) { let x = A.getX(k); const y = A.getY(k); let z = A.getZ(k); const t = Math.pow(clamp((-y - 0.05) / 0.95, 0, 1), 1.4); z *= 1 - 0.3 * t; x = x * (1 - 0.16 * t) + 0.1 * t * (x > 0 ? 1 : 0.3); x *= x > 0 ? 0.97 : 1.06; A.setXYZ(k, x, y, z); }
       g.scale(0.1, 0.128, 0.092); g.computeVertexNormals(); return g; });
+    const hd = headFor(p.look >>> 0); /* 67차 시제품: 사실적인 머리 묶음이 있으면 그것을 쓴다 (`heads.ts`, 주소에 ?heads) */
     const headM = new THREE.Mesh(headG, mat('face' + [skin, p.hair, p.look, hairline, ov ? ov.beard : -1].join(), () => new THREE.MeshLambertMaterial({ map: faceTexture(skin, p.hair, p.look, p.tone, hairline, ov?.beard) }))); headM.castShadow = true;
-    this.head.position.y = HEAD_Y; this.head.add(headM); this.torso.add(this.head); // 목·귀·코는 몸 메시에 (머리 뼈에 매달림)
-    if (style !== 0) {
+    this.head.position.y = HEAD_Y; if (hd) this.head.add(buildHead(hd, skin, p.hair, style !== 0, ov ? ov.beard >= 1 : lookBit(p.look, 0) > 0.52, true)); else this.head.add(headM); this.torso.add(this.head); // 목·귀·코는 몸 메시에 (머리 뼈에 매달림)
+    if (!hd && style !== 0) {
       const cap = (rx: number, ry: number, rz: number, th: number, tilt = 0.52, dx = -0.006, dy = 0.004) => { const g = new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI * th); g.scale(rx, ry, rz); g.rotateZ(tilt); g.translate(dx, dy, 0); return g; };
       const hairM = new THREE.Mesh(merged('hair3' + style, () => style === 1 ? [cap(0.1045, 0.1315, 0.096, 0.425, 0.5, -0.004, 0.002)]
         : style === 2 ? [cap(0.108, 0.136, 0.0995, 0.43, 0.5)]
@@ -105,7 +107,7 @@ export class PlayerModel {
     for (const s of [-1, 1]) { const a = new THREE.Bone(), f = new THREE.Bone(); a.position.set(0, ARM_Y, s * ARM_Z * bq); f.position.y = -UARM; a.add(f); this.torso.add(a); this.arm.push(a); this.fore.push(f); }
     for (const s of [-1, 1]) { const t = new THREE.Bone(), sh = new THREE.Bone(), ft = new THREE.Bone(); t.position.set(0, 0, s * LEG_Z * bq); sh.position.y = -THIGH; ft.position.set(FOOT_X, -SHIN + FOOT_Y, 0); sh.add(ft); t.add(sh); this.hips.add(t); this.thigh.push(t); this.shin.push(sh); this.foot.push(ft); }
     // 몸: 한 덩어리 메시 — 재질 0 = 정점 색(살·바지·스타킹·축구화·소매), 1·2 = 유니폼 앞·뒤 텍스처. 같은 옷·피부·체격이면 지오메트리를 같이 쓴다
-    const bodyG = geo('body2' + [shirt, shorts, sock, band, skin, boot, gk, bq].join(), () => buildBody({ shirt, shorts, sock, band, skin, boot, gk, bq, torso: [half(false), half(true)] }));
+    const bodyG = geo('body2' + [shirt, shorts, sock, band, skin, boot, gk, bq, hd ? 1 : 0].join(), () => buildBody({ shirt, shorts, sock, band, skin, boot, gk, bq, noFace: !!hd, torso: [half(false), half(true)] }));
     this.skin = new THREE.SkinnedMesh(bodyG, [vc, mat('kf' + JSON.stringify([kit, gk, p.num]), () => new THREE.MeshLambertMaterial({ map: kt.front })), mat('kb' + JSON.stringify([kit, gk, p.num, backName ?? '']), () => new THREE.MeshLambertMaterial({ map: kt.back }))]);
     this.skin.castShadow = true; this.skin.frustumCulled = false; // 누운 자세(다이빙·슬라이딩)는 선 자세의 경계 밖으로 나간다 — 22명뿐이라 늘 그린다
     this.root.add(this.skin); this.root.updateMatrixWorld(true);
