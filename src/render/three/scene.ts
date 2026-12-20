@@ -163,10 +163,10 @@ export class ThreeRenderer implements IRenderer {
   }
   private syncModels(sim: Sim) {
     if (this.modelSim === sim && this.namesMode === opts.names) { // 교체로 선수가 바뀌었으면 그 모델만 다시 만든다 (전엔 나간 선수의 등번호·모습 그대로였다)
-      for (const p of sim.players) { const m = this.models.get(p); if (m && m.key !== PlayerModel.keyOf(p)) { this.scene.remove(m.root); const n = new PlayerModel(p, sim.M.kit[p.t], this.blobTex, shirtName(p, opts.names)); n.lod(this.quality); this.scene.add(n.root); this.models.set(p, n); } }
+      for (const p of sim.players) { const m = this.models.get(p); if (m && m.key !== PlayerModel.keyOf(p)) { this.scene.remove(m.root); const n = new PlayerModel(p, sim.M.kit[p.t], this.blobTex, shirtName(p, opts.names), p.def?.nat ?? sim.M.teams[p.t].code); n.lod(this.quality); this.scene.add(n.root); this.models.set(p, n); } }
       return; }
     for (const m of this.models.values()) this.scene.remove(m.root); this.models.clear();
-    for (const p of sim.players) { const m = new PlayerModel(p, sim.M.kit[p.t], this.blobTex, shirtName(p, opts.names)); m.lod(this.quality); this.scene.add(m.root); this.models.set(p, m); }
+    for (const p of sim.players) { const m = new PlayerModel(p, sim.M.kit[p.t], this.blobTex, shirtName(p, opts.names), p.def?.nat ?? sim.M.teams[p.t].code); m.lod(this.quality); this.scene.add(m.root); this.models.set(p, m); }
     this.modelSim = sim; this.namesMode = opts.names; tintCrowd(this.stadium, sim.M.kit[0].c1, sim.M.kit[1].c1);
   }
   /** 월드 → 화면 좌표 (오버레이용) */
@@ -278,6 +278,7 @@ export class ThreeRenderer implements IRenderer {
       let ball: { x: number; y: number; z: number; vx: number; vy: number; owner: Player | null };
       if (this.replay && this.loadFrame(sim, this.replayT)) { ball = this.rBall; sim.players.forEach((p, i) => this.models.get(p)!.update(this.pose[i], ball, perf)); }
       else { ball = sim.ball; for (const m of this.models.values()) { /* 세리머니 클로즈업: 카메라 바로 앞(3.2m 안)에 선 다른 선수는 화면을 가리므로 안 그린다 (64차) */ m.root.visible = !m.p.off && !(this.celeCam && m.p !== sim.M.scorer && Math.hypot(m.p.x - this.camPos.x, m.p.y - this.camPos.z) < 3.2); if (!m.p.off) m.update(m.p, ball, perf); } }
+      { /* 67차: 사실적인 몸(`chars.ts`)은 카메라 20m 안에서만 전체 메시(세리머니·입장·리플레이), 그 밖은 줄인 메시 */ const cp = this.camera.position, hiOk = this.quality !== 'low'; for (const m of this.models.values()) { const r = m.root.position; m.detail(hiOk && (r.x - cp.x) ** 2 + (r.z - cp.z) ** 2 + cp.y * cp.y < 400); } }
       { // 드리블 터치(그림만 — 시뮬의 공은 몸 앞 0.75m에 붙어 있다): 차는 발이 앞으로 넘어올 때 공을 밀어 0.9m까지 굴러갔다가 따라잡혀 0.47m로 — 걸음에 맞춘 포물선. 평균 위치는 시뮬과 같다
         const D = this.drib, o = this.replay ? null : sim.ball.owner; let tx = 0, ty = 0;
         if (o && !o.off && o.spin <= 0 && o.kickWind <= 0 && o.slide <= 0 && o.stun <= 0 && sim.ball.z < 0.05 && M.setTaker !== o && M.dead !== o && Math.hypot(sim.ball.sx, sim.ball.sy) < 0.12) {

@@ -9,7 +9,7 @@ import type { Player } from '../../sim/types';
 export interface PoseState { x: number; y: number; dir: number; vx: number; vy: number; run: number; kickCD: number; slide: number; dive: number; diveDir: number; stun: number; cele: boolean; role: string; i: number; kickWind: number; spin: number; feint: number; lunge: number; head: number; /** 오른팔을 머리 위로 든 정도 0~1 (심판의 카드·부심의 깃발) */ raise?: number; }
 import type { Kit } from '../../data/teams';
 import { kitTextures, faceTexture } from './textures';
-import { headFor, buildHead } from './heads';
+import { charFor, CharRig } from './chars';
 import { buildBody, HIP_Y, THIGH, SHIN, UARM, FARM, ARM_Y, ARM_Z, LEG_Z, FOOT_X, FOOT_Y } from './body';
 import { clamp } from '../../sim/util';
 import { lookBit, lookOv } from '../../data/looks';
@@ -50,6 +50,7 @@ export class PlayerModel {
   private arm: THREE.Bone[] = []; private fore: THREE.Bone[] = [];
   private skin!: THREE.SkinnedMesh; // 몸 전체(63차): 뼈대에 붙는 한 덩어리 — 모양은 `body.ts`
   private body = new THREE.Group(); // hips+torso를 함께 기울이거나 눕힐 때
+  /** 사실적인 몸(67차 시제품, `chars.ts`): 있으면 `skin`은 숨기고 자세만 여기로 옮긴다 */ private rig: CharRig | null = null;
   private hScale: number;
   private blob: THREE.Mesh;
   /** 이 모델을 만든 선수(교체되면 달라진다 → scene이 다시 만든다) */
@@ -61,7 +62,7 @@ export class PlayerModel {
   /** 차는 발: 0 왼발, 1 오른발(로컬 +Z쪽) */
   get kickFoot() { return this.p.foot === 'L' ? 0 : 1; }
   private bones: THREE.Object3D[] = []; private cur = new Float32Array(45); private snap = new Float32Array(45);
-  constructor(public p: Player, kit: Kit, blobTex: THREE.Texture, backName?: string) {
+  constructor(public p: Player, kit: Kit, blobTex: THREE.Texture, backName?: string, /** 국적(없으면 팀 코드) — 사실적인 머리를 고를 때 */ nat?: string) {
     const gk = p.role === 'GK', skin = p.skin, vc = vcMat();
     const shirt = gk ? kit.gk : kit.c1, shorts = gk ? '#1b1b1b' : kit.sh, sock = gk ? '#1b1b1b' : '#f4f4f4', band = gk ? kit.gk : kit.c1, boot = BOOTS[(p.i * 3 + p.t * 5 + p.num) % BOOTS.length];
     const cm = clamp(p.def?.height ?? 176 + ((p.i * 7 + p.t * 3) % 5) * 4, 160, 204); // 키: 선수 데이터, 없으면 번호로 조금씩 다르게
@@ -89,10 +90,10 @@ export class PlayerModel {
     const headG = geo('head3', () => { const g = new THREE.SphereGeometry(1, 20, 16), A = g.attributes.position;
       for (let k = 0; k < A.count; k++) { let x = A.getX(k); const y = A.getY(k); let z = A.getZ(k); const t = Math.pow(clamp((-y - 0.05) / 0.95, 0, 1), 1.4); z *= 1 - 0.3 * t; x = x * (1 - 0.16 * t) + 0.1 * t * (x > 0 ? 1 : 0.3); x *= x > 0 ? 0.97 : 1.06; A.setXYZ(k, x, y, z); }
       g.scale(0.1, 0.128, 0.092); g.computeVertexNormals(); return g; });
-    const hd = headFor(p.look >>> 0); /* 67차 시제품: 사실적인 머리 묶음이 있으면 그것을 쓴다 (`heads.ts`, 주소에 ?heads) */
+    const ch = charFor(p.look >>> 0, { style, beard: ov ? ov.beard === 2 : (() => { const b = lookBit(p.look, 0); return b >= 0.78 && b < 0.88; })() /* 수염 메시는 덥수룩한 턱수염(2)만 — 까칠한 수염·콧수염은 얼굴 그림에 그린다(`chars.ts` `faceTexFor`) */, tone: p.tone ?? 1, nat }); /* 67차: 사실적인 몸·머리 묶음(`chars.ts`)이 있으면 그것을 쓴다 */
     const headM = new THREE.Mesh(headG, mat('face' + [skin, p.hair, p.look, hairline, ov ? ov.beard : -1].join(), () => new THREE.MeshLambertMaterial({ map: faceTexture(skin, p.hair, p.look, p.tone, hairline, ov?.beard) }))); headM.castShadow = true;
-    this.head.position.y = HEAD_Y; if (hd) this.head.add(buildHead(hd, skin, p.hair, style !== 0, ov ? ov.beard >= 1 : lookBit(p.look, 0) > 0.52, true)); else this.head.add(headM); this.torso.add(this.head); // 목·귀·코는 몸 메시에 (머리 뼈에 매달림)
-    if (!hd && style !== 0) {
+    this.head.position.y = HEAD_Y; if (!ch) this.head.add(headM); this.torso.add(this.head); // 목·귀·코는 몸 메시에 (머리 뼈에 매달림)
+    if (!ch && style !== 0) {
       const cap = (rx: number, ry: number, rz: number, th: number, tilt = 0.52, dx = -0.006, dy = 0.004) => { const g = new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI * th); g.scale(rx, ry, rz); g.rotateZ(tilt); g.translate(dx, dy, 0); return g; };
       const hairM = new THREE.Mesh(merged('hair3' + style, () => style === 1 ? [cap(0.1045, 0.1315, 0.096, 0.425, 0.5, -0.004, 0.002)]
         : style === 2 ? [cap(0.108, 0.136, 0.0995, 0.43, 0.5)]
@@ -107,11 +108,12 @@ export class PlayerModel {
     for (const s of [-1, 1]) { const a = new THREE.Bone(), f = new THREE.Bone(); a.position.set(0, ARM_Y, s * ARM_Z * bq); f.position.y = -UARM; a.add(f); this.torso.add(a); this.arm.push(a); this.fore.push(f); }
     for (const s of [-1, 1]) { const t = new THREE.Bone(), sh = new THREE.Bone(), ft = new THREE.Bone(); t.position.set(0, 0, s * LEG_Z * bq); sh.position.y = -THIGH; ft.position.set(FOOT_X, -SHIN + FOOT_Y, 0); sh.add(ft); t.add(sh); this.hips.add(t); this.thigh.push(t); this.shin.push(sh); this.foot.push(ft); }
     // 몸: 한 덩어리 메시 — 재질 0 = 정점 색(살·바지·스타킹·축구화·소매), 1·2 = 유니폼 앞·뒤 텍스처. 같은 옷·피부·체격이면 지오메트리를 같이 쓴다
-    const bodyG = geo('body2' + [shirt, shorts, sock, band, skin, boot, gk, bq, hd ? 1 : 0].join(), () => buildBody({ shirt, shorts, sock, band, skin, boot, gk, bq, noFace: !!hd, torso: [half(false), half(true)] }));
+    const bodyG = geo('body2' + [shirt, shorts, sock, band, skin, boot, gk, bq].join(), () => buildBody({ shirt, shorts, sock, band, skin, boot, gk, bq, torso: [half(false), half(true)] }));
     this.skin = new THREE.SkinnedMesh(bodyG, [vc, mat('kf' + JSON.stringify([kit, gk, p.num]), () => new THREE.MeshLambertMaterial({ map: kt.front })), mat('kb' + JSON.stringify([kit, gk, p.num, backName ?? '']), () => new THREE.MeshLambertMaterial({ map: kt.back }))]);
     this.skin.castShadow = true; this.skin.frustumCulled = false; // 누운 자세(다이빙·슬라이딩)는 선 자세의 경계 밖으로 나간다 — 22명뿐이라 늘 그린다
     this.root.add(this.skin); this.root.updateMatrixWorld(true);
     this.skin.bind(new THREE.Skeleton([this.hips, this.torso, this.head, this.thigh[0], this.thigh[1], this.shin[0], this.shin[1], this.foot[0], this.foot[1], this.arm[0], this.arm[1], this.fore[0], this.fore[1]])); // 순서 = `body.ts` `BONE`
+    if (ch) { const ms = this.skin.material as THREE.Material[]; this.rig = new CharRig(ch, { skin, hair: p.hair, hairOn: style !== 0, beardOn: true, feat: { seed: p.look >>> 0, face: ov?.face, brow: ov?.brow, eyes: ov?.eyes, nose: ov?.nose, lips: ov?.lips, beard: ov ? ov.beard : (() => { const b = lookBit(p.look, 0); return b < 0.55 ? 0 : b < 0.78 ? 1 : b < 0.88 ? 2 : b < 0.95 ? 3 : 4; })() }, front: ms[1], back: ms[2], shorts, sock, boot, bulk: clamp(1 + ((p.attrs?.str ?? 62) - 64) * 0.0045 - (cm - 181) * 0.0025 + (gk ? 0.02 : 0) + ((ov?.build ?? 1) - 1) * 0.05, 0.9, 1.16) /* 체형: 힘이 셀수록 굵고, 같은 힘이면 키가 클수록 호리호리, 표(사진 참고)의 체형 0 마름·2 건장이면 ∓5% */, stand: STAND, hipY: HIP_Y }, { hips: this.hips, torso: this.torso, head: this.head, thigh: this.thigh, shin: this.shin, foot: this.foot, arm: this.arm, fore: this.fore }); this.root.add(this.rig.group); this.skin.visible = false; this.rig.setShadow(true); this.skin.castShadow = false; }
     // 그림자 없는 품질용 둥근 그림자
     this.blob = new THREE.Mesh(geo('blob', () => { const g = new THREE.CircleGeometry(0.42, 12); g.rotateX(-Math.PI / 2); return g; }), mat('blob', () => new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, opacity: 0.35, depthWrite: false })));
     this.blob.position.y = 0.01; this.root.add(this.blob);
@@ -122,9 +124,11 @@ export class PlayerModel {
   setBlob(on: boolean) { this.blob.visible = on; }
   /** 화질에 맞춘 그림자: 저 = 바닥 얼룩(blob), 중 = 몸(한 덩어리 메시)·머리만 그림자를 드리움, 고 = 머리카락까지. 63차부터 몸이 한 메시라 팔·발을 따로 끌 수 없다(그리기 호출은 선수당 16~17 → 5) */
   lod(q: 'high' | 'mid' | 'low') {
-    this.blob.visible = q === 'low'; const full = q === 'high';
+    this.blob.visible = q === 'low'; const full = q === 'high'; if (this.rig) this.rig.setShadow(q !== 'low');
     this.head.children.forEach((c, i) => { if (i > 0 && (c as THREE.Mesh).isMesh) c.castShadow = full; }); // 0번 = 머리, 그 뒤 = 머리카락(손에 든 물건은 뼈 밑)
   }
+  /** 카메라 가까이에 있나(67차): 사실적인 몸의 전체 메시 ↔ 줄인 메시 */
+  detail(near: boolean) { if (this.rig) this.rig.setDetail(near); }
   /** 손에 물건을 쥐여 준다 (i: 0 왼손, 1 오른손) — 아래팔 끝에 붙는다 */
   hold(obj: THREE.Object3D, i = 1) { obj.position.set(0.02, -FARM - 0.05, 0); this.fore[i].add(obj); }
   /** 상태로 포즈를 만든다. tGlobal은 연출용 시간(초).
@@ -264,5 +268,6 @@ export class PlayerModel {
     let e = 1; if (L.mix < 1) { L.mix = Math.min(1, L.mix + dt / L.dur); e = L.mix * L.mix * (3 - 2 * L.mix); }
     for (let k = 0; k < N; k++) { const R = B[k].rotation, j = k * 3; let x = R.x, y = R.y, z = R.z; if (e < 1) { x = snap[j] + (x - snap[j]) * e; y = snap[j + 1] + (y - snap[j + 1]) * e; z = snap[j + 2] + (z - snap[j + 2]) * e; R.set(x, y, z); } cur[j] = x; cur[j + 1] = y; cur[j + 2] = z; }
     { let hy = hips.position.y, bx = body.position.x, bzz = body.position.z; if (e < 1) { hy = snap[42] + (hy - snap[42]) * e; bx = snap[43] + (bx - snap[43]) * e; bzz = snap[44] + (bzz - snap[44]) * e; hips.position.y = hy; body.position.x = bx; body.position.z = bzz; } cur[42] = hy; cur[43] = bx; cur[44] = bzz; }
+    if (this.rig) this.rig.sync(this.root, this.hips);
   }
 }
