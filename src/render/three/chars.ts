@@ -18,16 +18,20 @@ export const CHARS: { ready: boolean; body: BodyAsset | null; heads: HeadAsset[]
     hair = 그 머리카락이 맡는 머리 모양(`looks.ts`: 1 짧게 깎음 · 2 짧은 머리 · 3 앞을 세운 머리 · 4 긴 머리 · 5 곱슬 · 6 묶은 머리 · 7 땋은 머리 — 삭발 0은 머리카락을 빼면 된다). 표에 없는 머리는 기본값 */
 /** tr = 그 얼굴이 원래 가진 생김새 [얼굴형 0 길쭉·1 보통·2 둥근·3 각진, 눈썹, 눈, 코, 입술 (0 작게·1 보통·2 크게)] — 선수의 사진 참고 값과 가까운 얼굴을 고르고 모자란 만큼만 변형한다.
     fr·sd = 그 머리카락이 앞머리를 내렸나·옆을 짧게 쳤나 */
-interface HeadMeta { face: number; tone: number; asia?: number; hair?: number[]; tr?: number[]; fr?: number; sd?: number; }
+interface HeadMeta { face: number; tone: number; asia?: number; hair?: number[]; tr?: number[]; fr?: number; sd?: number; /** 이 선수(영문 이름) 전용 얼굴 — 그 선수의 특징을 글로 적어 만든 가상 인물. 다른 선수에겐 안 쓰고 변형도 안 한다 */ who?: string; }
 const DEF_META: HeadMeta = { face: 0.5, tone: 1, hair: [2] };
 const META: Record<string, HeadMeta> = {
   ch01: { face: 0.5, tone: 1, tr: [3, 1, 1, 1, 1] }, ch02: { face: 0, tone: 1, hair: [6] }, ch08: { face: 0.9, tone: 2, hair: [1, 5], tr: [1, 2, 1, 1, 1], fr: 0, sd: 1 }, ch12: { face: 1, tone: 5, hair: [1], tr: [2, 1, 1, 2, 2], fr: 0, sd: 1 },
   ch22: { face: 0, tone: 1, hair: [6, 7] }, ch23: { face: 1.3, tone: 1, hair: [3], tr: [0, 1, 1, 1, 1], fr: 0, sd: 1 }, ch26: { face: 0, tone: 4, hair: [5, 7], fr: 1, sd: 0 }, ch28: { face: 1, tone: 5, hair: [1], tr: [1, 1, 1, 2, 2], fr: 0, sd: 1 },
   ch31: { face: 1, tone: 1, asia: 1, hair: [2], tr: [2, 1, 0, 0, 1], fr: 0, sd: 1 }, ch33: { face: 1.3, tone: 1, hair: [2, 3], tr: [3, 2, 1, 1, 1], fr: 0, sd: 0 }, ch37: { face: 0, tone: 1, hair: [6] }, ch38: { face: 1.2, tone: 1, hair: [2, 3], tr: [1, 1, 1, 1, 1], fr: 1, sd: 1 },
-  ch42: { face: 1, tone: 1, asia: 0.6, hair: [4, 2], tr: [0, 1, 1, 0, 1], fr: 1, sd: 0 }, remy: { face: 0.15, tone: 0, hair: [4, 5], tr: [1, 1, 1, 1, 0], fr: 1, sd: 0 },
+  ch42: { face: 1, tone: 1, asia: 0.1, hair: [4, 2], tr: [0, 1, 1, 0, 1], fr: 1, sd: 0 }, remy: { face: 0.15, tone: 0, hair: [4, 5], tr: [1, 1, 1, 1, 0], fr: 1, sd: 0 },
 };
 /** 생성한 머리(Tripo — 가상 인물, `dev/tripo/extract_tripo.mjs`): 민머리(머리카락은 `hair.ts`), 눈알·속눈썹 메시 없음 */
-Object.assign(META, { t01: { face: 1.6, tone: 1, asia: 1, tr: [0, 2, 0, 1, 1] }, t02: { face: 1.6, tone: 5, tr: [1, 1, 1, 2, 2] } } as Record<string, HeadMeta>);
+Object.assign(META, { t01: { face: 0, tone: 1, asia: 1, tr: [0, 2, 0, 1, 1] } /* 글 설명만으로 만든 것 — 눈썹·눈매가 과장돼(사용자: '관우 같다') 뺐다 */, t02: { face: 1.6, tone: 5, tr: [1, 1, 1, 2, 2] },
+  /* 가상 인물 사진(Tripo의 그림 생성) → 3D: 훨씬 실제 사람 같다 */
+  t03: { face: 2.4, tone: 1, asia: 1, tr: [1, 1, 0, 1, 1] }, t08: { face: 2.4, tone: 0, asia: 1, tr: [0, 0, 0, 0, 0] }, t09: { face: 2.4, tone: 1, asia: 1, tr: [3, 1, 1, 1, 1] }, t10: { face: 2.4, tone: 2, asia: 1, tr: [2, 0, 0, 2, 2] },
+  /* 선수 전용: 그 선수의 널리 알려진 특징(나이대·얼굴형·눈매·코·입술)을 글로 적어 만든 가상 인물 — 실제 사진은 쓰지 않는다 */
+  t04: { face: 1, tone: 1, asia: 1, who: 'Son Heung-min' }, t05: { face: 1, tone: 1, asia: 1, who: 'Lee Kang-in' }, t06: { face: 1, tone: 1, asia: 1, who: 'Kim Min-jae' }, t07: { face: 1, tone: 1, asia: 1, who: 'Hwang Hee-chan' } } as Record<string, HeadMeta>);
 /** 얼굴 변형·그리기가 쓰는 자리(입 3.9 · 코끝 7.6 · 눈 11.5 · 눈썹 13.4, 턱 끝 −2.3 · 정수리 22)는 기성 얼굴 기준 — 표지가 다른 얼굴은 그 높이를 기성 높이로 옮겨서 본다(구간마다 직선) */
 const CANON = [-2.3, 3.9, 7.6, 11.5, 13.4, 22];
 function canonY(h: HeadAsset): ((y: number) => number) | null { if (!h.lm) return null; const a = [-2.3, ...h.lm, 22]; return y => { if (y <= a[0]) return y; for (let i = 1; i < a.length; i++) if (y < a[i] || i === a.length - 1) return CANON[i - 1] + (y - a[i - 1]) / (a[i] - a[i - 1]) * (CANON[i] - CANON[i - 1]); return y; }; }
@@ -80,14 +84,14 @@ export const DBG: { /** 확인용: 모든 선수에게 이 머리 모양(`hair.t
 export interface CharPick { body: BodyAsset; /** 얼굴 */ head: HeadAsset; /** 머리카락·수염을 빌려 올 머리(같은 머리일 수도) */ hair: HeadAsset | null; beard: HeadAsset | null; }
 /** 이 선수의 머리: 얼굴은 피부 톤·국적에 맞는 몫으로, 머리카락은 머리 모양이 맞는 것 가운데(얼굴과 같은 머리면 더), 수염은 수염 메시가 있는 머리에서 — 씨앗으로 고른다(같은 선수는 늘 같은 얼굴).
     머리카락·수염은 다른 머리 것도 두개골·턱 치수에 맞춰 끼운다(`CharRig`의 맞춤 뼈) */
-export function charFor(seed: number, want: { style: number; beard: boolean; tone: number; nat?: string; feat?: Feat }): CharPick | null {
+export function charFor(seed: number, want: { style: number; beard: boolean; tone: number; nat?: string; feat?: Feat; nameEn?: string }): CharPick | null {
   if (!CHARS.ready || !CHARS.body) return null;
   if (DBG.cycle !== undefined) { const by = (n: string | null) => CHARS.heads.find(h => h.name === n) ?? null; if (DBG.list) { const [a, b, c] = DBG.list[DBG.cycle++ % DBG.list.length]; return { body: CHARS.body, head: by(a) ?? CHARS.heads[0], hair: by(b), beard: by(c) }; } const h = CHARS.heads[DBG.cycle++ % CHARS.heads.length]; return { body: CHARS.body, head: h, hair: h.hasHair ? h : null, beard: h.hasBeard ? h : null }; }
   const H = CHARS.heads, asia = !!want.nat && ASIA.has(want.nat), f = want.feat, fv = f ? [f.face, f.brow, f.eyes, f.nose, f.lips] : [];
   /** 생김새가 가까운 정도: 아는 값마다 차이만큼 깎는다(얼굴형은 종류라 다르면 1, 보통(1)과는 0.5) */
   const like = (h: HeadAsset) => { const t = h.meta.tr; if (!t) return 1; let d = 0; fv.forEach((v, i) => { if (v === undefined) return; d += i === 0 ? (v === t[0] ? 0 : v === 1 || t[0] === 1 ? 0.5 : 1) * 1.4 : Math.abs(v - t[i]) * 0.8; }); return Math.exp(-(asia ? 0.4 : 0.9) * d); }; /* 동아시아 선수는 생김새 맞추기보다 동아시아 얼굴 쪽이 먼저 */
   const pick = (w: number[], salt: number): HeadAsset | null => { const tot = w.reduce((a, b) => a + b, 0); if (tot <= 0) return null; let r = lookBit(seed, salt) * tot; for (let i = 0; i < H.length; i++) { r -= w[i]; if (r < 0) return H[i]; } return H[H.length - 1]; };
-  const head = pick(H.map(h => h.meta.face * Math.exp(-0.6 * Math.abs(h.meta.tone - want.tone)) * (h.meta.tone - want.tone >= 2 ? 0.02 : 1) /* 어두운 얼굴 그림은 밝은 피부색으로 못 올린다(곱 색 한계) — 밝은 선수에겐 거의 안 뽑는다 */ * (asia ? 0.4 + 2.8 * (h.meta.asia ?? 0) : h.meta.asia === 1 ? 0.6 : 1) * like(h)), 21) ?? H[0];
+  const head = (want.nameEn ? H.find(h => h.meta.who === want.nameEn) : null) ?? pick(H.map(h => (h.meta.who ? 0 : h.meta.face) * Math.exp(-0.6 * Math.abs(h.meta.tone - want.tone)) * (h.meta.tone - want.tone >= 2 ? 0.02 : 1) /* 어두운 얼굴 그림은 밝은 피부색으로 못 올린다(곱 색 한계) — 밝은 선수에겐 거의 안 뽑는다 */ * (asia ? 0.03 + 3 * (h.meta.asia ?? 0) : h.meta.asia === 1 ? 0.6 : 1) * like(h)), 21) ?? H[0];
   let hair: HeadAsset | null = null;
   if (want.style !== 0) { const fit = (h: HeadAsset, d: number) => !h.hasHair || !h.meta.hair ? 0 : (h.meta.hair.some(s => Math.abs(s - want.style) <= d) ? 1 : 0) * (h === head ? 1.3 : 1) * (f?.fringe === undefined || h.meta.fr === undefined ? 1 : f.fringe === h.meta.fr ? 2.4 : 0.4) * (f?.sides === undefined || h.meta.sd === undefined ? 1 : f.sides === h.meta.sd ? 1.8 : 0.55); hair = pick(H.map(h => fit(h, 0)), 22) ?? pick(H.map(h => fit(h, 1)), 22) ?? pick(H.map(h => h.hasHair ? 1 : 0), 22); }
   const beard = want.beard ? pick(H.map(h => h.hasBeard ? (h === head ? 3 : 1) : 0), 23) : null;
@@ -253,7 +257,7 @@ export class CharRig {
   private src: (THREE.Object3D | null)[]; private ref: THREE.Quaternion[]; private mq: THREE.Quaternion[]; private par: number[]; private restL: THREE.Quaternion[];
   private hipsI: number; private sG: number; private legK: number;
   constructor(pk: CharPick, look: CharLook, s: SrcBones) {
-    const dbg = !!DBG.list, a = pk.body, h = pk.head, MO = look.feat ? morphOf(look.feat, h.meta.tr, h.big ? 0.5 : 1) : null, own = DBG.styles ? STYLES[DBG.styles[(DBG.si = (DBG.si ?? 0) + 1) % DBG.styles.length]] ?? null : OWN.hair ? hairFor(look.hairOn ? look.hairStyle ?? 0 : 0, look.feat ?? { seed: 1 }, look.tone ?? 1, !!look.nat && ASIA.has(look.nat), look.nameEn) : null, hh = own ? null : look.hairOn || dbg ? pk.hair : null, bh = look.beardOn || dbg ? pk.beard : null;
+    const dbg = !!DBG.list, a = pk.body, h = pk.head, MO = look.feat && !h.meta.who ? morphOf(look.feat, h.meta.tr, h.big ? 0.5 : 1) : null, own = DBG.styles ? STYLES[DBG.styles[(DBG.si = (DBG.si ?? 0) + 1) % DBG.styles.length]] ?? null : OWN.hair ? hairFor(look.hairOn ? look.hairStyle ?? 0 : 0, look.feat ?? { seed: 1 }, look.tone ?? 1, !!look.nat && ASIA.has(look.nat), look.nameEn) : null, hh = own ? null : look.hairOn || dbg ? pk.hair : null, bh = look.beardOn || dbg ? pk.beard : null;
     this.headKey = h.name;
     const bones = this.bones = makeBones(a.bones), sk = new THREE.Skeleton(bones, a.inv);
     this.sG = look.stand / a.height; this.legK = (a.hipY * this.sG) / look.hipY;
