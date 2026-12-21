@@ -6,12 +6,12 @@
    메시마다 가까이용(전체)·멀리용(이름 끝 L — 격자로 줄인 것) 두 벌: `setDetail` */
 import * as THREE from 'three';
 import { lookBit } from '../../data/looks';
-import { HAIR_BINS, hairBin, hairFor, hairMat, ownHair, STYLES } from './hair';
+import { HAIR_BINS, hairBin, hairCover, hairFor, hairMat, hairSample, ownHair, STYLES } from './hair';
 
 interface BoneDef { n: string; p: number; pos: number[]; quat: number[]; scl: number[]; }
 type Geos = Record<string, THREE.BufferGeometry>;
 export interface BodyAsset { name: string; avg: number[]; height: number; hipY: number; bones: BoneDef[]; geo: Geos; skin: THREE.Texture; inv: THREE.Matrix4[]; restQ: THREE.Quaternion[]; }
-export interface HeadAsset { name: string; avg: number[]; hairAvg: number[] | null; beardAvg: number[] | null; geo: Geos; face: THREE.Texture; hair: THREE.Texture | null; beard: THREE.Texture | null; hasHair: boolean; hasBeard: boolean; meta: HeadMeta; /** 두개골(눈썹 위)·턱 치수, 머리 뼈 기준 cm */ skull: { w: number; top: number; zf: number; zb: number }; jaw: { w: number; chin: number; zf: number }; }
+export interface HeadAsset { name: string; avg: number[]; hairAvg: number[] | null; beardAvg: number[] | null; geo: Geos; face: THREE.Texture; hair: THREE.Texture | null; beard: THREE.Texture | null; hasHair: boolean; hasBeard: boolean; meta: HeadMeta; /** 두개골(눈썹 위)·턱 치수, 머리 뼈 기준 cm */ skull: { w: number; top: number; zf: number; zb: number }; jaw: { w: number; chin: number; zf: number }; /** 큰 그림(1024²)을 쓰는 머리 — 선수별 얼굴 그림을 768²로 */ big?: boolean; /** 이 얼굴의 표지 높이 [입, 코끝, 눈, 눈썹] — 기성 얼굴과 다르면(생성한 머리) `canonY`가 기성 자리로 대응시킨다 */ lm?: number[]; }
 export const CHARS: { ready: boolean; body: BodyAsset | null; heads: HeadAsset[] } = { ready: false, body: null, heads: [] };
 
 /** 머리마다: face = 얼굴로 쓸 몫(0이면 머리카락만 빌려 쓴다 — 여자 캐릭터), tone = 원래 피부 톤(0 밝음 ~ 5 어두움), asia = 동아시아 선수에게 더 어울리는 정도,
@@ -26,6 +26,11 @@ const META: Record<string, HeadMeta> = {
   ch31: { face: 1, tone: 1, asia: 1, hair: [2], tr: [2, 1, 0, 0, 1], fr: 0, sd: 1 }, ch33: { face: 1.3, tone: 1, hair: [2, 3], tr: [3, 2, 1, 1, 1], fr: 0, sd: 0 }, ch37: { face: 0, tone: 1, hair: [6] }, ch38: { face: 1.2, tone: 1, hair: [2, 3], tr: [1, 1, 1, 1, 1], fr: 1, sd: 1 },
   ch42: { face: 1, tone: 1, asia: 0.6, hair: [4, 2], tr: [0, 1, 1, 0, 1], fr: 1, sd: 0 }, remy: { face: 0.15, tone: 0, hair: [4, 5], tr: [1, 1, 1, 1, 0], fr: 1, sd: 0 },
 };
+/** 생성한 머리(Tripo — 가상 인물, `dev/tripo/extract_tripo.mjs`): 민머리(머리카락은 `hair.ts`), 눈알·속눈썹 메시 없음 */
+Object.assign(META, { t01: { face: 1.6, tone: 1, asia: 1, tr: [0, 2, 0, 1, 1] }, t02: { face: 1.6, tone: 5, tr: [1, 1, 1, 2, 2] } } as Record<string, HeadMeta>);
+/** 얼굴 변형·그리기가 쓰는 자리(입 3.9 · 코끝 7.6 · 눈 11.5 · 눈썹 13.4, 턱 끝 −2.3 · 정수리 22)는 기성 얼굴 기준 — 표지가 다른 얼굴은 그 높이를 기성 높이로 옮겨서 본다(구간마다 직선) */
+const CANON = [-2.3, 3.9, 7.6, 11.5, 13.4, 22];
+function canonY(h: HeadAsset): ((y: number) => number) | null { if (!h.lm) return null; const a = [-2.3, ...h.lm, 22]; return y => { if (y <= a[0]) return y; for (let i = 1; i < a.length; i++) if (y < a[i] || i === a.length - 1) return CANON[i - 1] + (y - a[i - 1]) / (a[i] - a[i - 1]) * (CANON[i] - CANON[i - 1]); return y; }; }
 const ASIA = new Set(['KOR', 'JPN', 'CHN', 'PRK', 'VIE', 'THA', 'IDN', 'MAS', 'PHI', 'TPE', 'HKG']);
 
 function parse(buf: ArrayBuffer) {
@@ -53,7 +58,7 @@ const bin = (url: string) => fetch(url).then(r => { if (!r.ok) throw new Error(u
 
 export async function loadChars(base = './chars/'): Promise<void> {
   try {
-    const idx = await (await fetch(base + 'index.json')).json() as { body: string; heads: { name: string; hair: boolean; beard: boolean; beardOwn: boolean }[] };
+    const idx = await (await fetch(base + 'index.json')).json() as { body: string; heads: { name: string; hair: boolean; beard: boolean; beardOwn: boolean; big?: boolean; lm?: number[] }[] };
     const [bbuf, skin] = await Promise.all([bin(base + idx.body + '.bin'), tex(base + idx.body + '_skin.jpg')]);
     const { head, geo } = parse(bbuf), bones = makeBones(head.bones), tmp = new THREE.Group(); bones.forEach((b, i) => { if (head.bones[i].p < 0) tmp.add(b); }); tmp.updateMatrixWorld(true);
     const inv = bones.map(b => new THREE.Matrix4().copy(b.matrixWorld).invert()), restQ = bones.map(b => b.getWorldQuaternion(new THREE.Quaternion())); // 쉬는(T자) 자세: 뼈대 공간의 역행렬·회전
@@ -61,7 +66,7 @@ export async function loadChars(base = './chars/'): Promise<void> {
     const heads = await Promise.all(idx.heads.map(async h => {
       try {
         const [buf, face, hair, beard] = await Promise.all([bin(base + 'h_' + h.name + '.bin'), tex(base + 'h_' + h.name + '_face.jpg'), h.hair ? tex(base + 'h_' + h.name + '_hair.png') : null, h.beardOwn ? tex(base + 'h_' + h.name + '_beard.png') : null]);
-        const q = parse(buf); return { name: h.name, avg: q.head.avg, hairAvg: q.head.hairAvg, beardAvg: q.head.beardAvg, geo: q.geo, face, hair, beard, hasHair: !!q.geo.hair, hasBeard: !!q.geo.beard, skull: q.head.skull, jaw: q.head.jaw, meta: META[h.name] ?? DEF_META } as HeadAsset;
+        const q = parse(buf); return { name: h.name, avg: q.head.avg, hairAvg: q.head.hairAvg, beardAvg: q.head.beardAvg, geo: q.geo, face, hair, beard, hasHair: !!q.geo.hair, hasBeard: !!q.geo.beard, skull: q.head.skull, jaw: q.head.jaw, big: !!h.big, lm: h.lm, meta: META[h.name] ?? DEF_META } as HeadAsset;
       } catch { return null; }
     }));
     CHARS.heads = heads.filter((h): h is HeadAsset => !!h);
@@ -131,8 +136,8 @@ export interface Feat { seed: number; face?: number; brow?: number; eyes?: numbe
 interface Morph { jaw: number; len: number; cheek: number; chin: number; nose: number; noseW: number; lips: number; brow: number; }
 const FT = { jaw: [-0.7, 0, 0.5, 1], len: [0.9, 0, -0.8, 0.1], cheek: [-0.5, 0, 0.9, 0.25], chin: [0.2, 0, -0.3, 0.7] };
 /** base = 고른 얼굴이 원래 가진 생김새(`META.tr`) — 사진 참고 값과의 차이만큼만 바꾸고, 모르는 값은 씨앗으로 조금씩 흩는다 */
-function morphOf(f: Feat, base?: number[]): Morph {
-  const c = (n: number) => lookBit(f.seed, 60 + n) - 0.5, b = base ?? [1, 1, 1, 1, 1], ft = f.face ?? b[0], q = (v: number) => Math.round(v * 8) / 8, k = f.face === undefined ? 1.1 : 0.5;
+function morphOf(f: Feat, base?: number[], amt = 1): Morph {
+  const c = (n: number) => lookBit(f.seed, 60 + n) - 0.5, b = base ?? [1, 1, 1, 1, 1], ft = f.face ?? b[0], q = (v: number) => Math.round(Math.max(-1.1, Math.min(1.1, v * amt)) * 8) / 8, /* 한쪽 끝에서 다른 끝으로 가는 변형(길쭉한 얼굴 → 둥근 얼굴)은 얼굴을 찌그러뜨린다 — ±1.1에서 자르고, 생성한 얼굴(제 생김새가 뚜렷하다)은 절반만 */ k = f.face === undefined ? 1.1 : 0.5;
   const d3 = (v: number | undefined, i: number, n: number, up: number, dn: number) => (v === undefined ? c(n) * 1.1 : (v - b[i]) * (v > b[i] ? up : dn) + c(n) * 0.5);
   return { jaw: q(FT.jaw[ft] - FT.jaw[b[0]] + c(1) * k), len: q(FT.len[ft] - FT.len[b[0]] + c(2) * k), cheek: q(FT.cheek[ft] - FT.cheek[b[0]] + c(3) * k), chin: q(FT.chin[ft] - FT.chin[b[0]] + c(4) * k),
     nose: q(d3(f.nose, 3, 5, 0.9, 0.8)), noseW: q(d3(f.nose, 3, 6, 0.9, 0.6)), lips: q(d3(f.lips, 4, 7, 1, 0.8)), brow: q(d3(f.brow, 1, 8, 0.9, 0.6)) };
@@ -140,18 +145,18 @@ function morphOf(f: Feat, base?: number[]): Morph {
 const ss = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, gs = (d: number, s: number) => Math.exp(-(d / s) * (d / s));
 const morphed = new Map<string, THREE.BufferGeometry>();
 /** 머리 묶음의 메시(얼굴·수염)를 변형한 지오메트리 — 자리만 새로, 나머지 버퍼는 같이 쓴다. 좌표는 머리 뼈 기준 cm(x 옆 · y 위 · z 앞): 턱 끝 y −2, 입 4, 코끝 7.5(z 16), 눈 11.5, 눈썹 13.4, 얼굴 앞면 z 12~13 */
-function morphGeo(src: THREE.BufferGeometry, key: string, hp: THREE.Vector3, M: Morph): THREE.BufferGeometry {
+function morphGeo(src: THREE.BufferGeometry, key: string, hp: THREE.Vector3, M: Morph, cy: ((y: number) => number) | null = null): THREE.BufferGeometry {
   const k = key + Object.values(M).join(); let g = morphed.get(k); if (g) return g;
   const P = src.attributes.position.array as Float32Array, o = new Float32Array(P.length);
   for (let i = 0; i < P.length; i += 3) {
-    let x = P[i] - hp.x, y = P[i + 1] - hp.y, z = P[i + 2] - hp.z; const ax = Math.abs(x), front = ss(-1, 4, z);
+    let x = P[i] - hp.x, y = P[i + 1] - hp.y, z = P[i + 2] - hp.z; const ax = Math.abs(x), front = ss(-1, 4, z), y0 = y; if (cy) y = cy(y); /* 변형 양은 기성 자리로 본 높이에서 재고 실제 자리에 더한다 */
     const wn = gs(x, 2.1) * gs(y - 8.3, 2.5) * ss(11.6, 13.4, z); // 코
     const nx = x * M.nose * 0.2 * wn + x * M.noseW * 0.26 * gs(x, 2.0) * gs(y - 7.1, 1.4) * ss(11.8, 13.4, z), ny = (y - 8.6) * M.nose * 0.17 * wn, nz = (z - 12.6) * M.nose * 0.25 * wn;
     const wl = gs(x, 2.9) * gs(y - 3.9, 1.35) * ss(11.2, 12.8, z), lz = M.lips * 0.42 * wl, ly = (y - 3.9) * M.lips * 0.18 * wl; // 입술
     const dxJaw = x * (M.jaw * 0.11 * gs(y - 2.2, 3.2) + M.cheek * 0.08 * gs(y - 7.8, 3.0)) * front; // 턱·볼 폭
     const dyLen = -M.len * 1.25 * ss(7.5, -1.5, y) * ss(-3, 3, z); // 아래 얼굴 길이(턱이 내려가거나 올라옴)
     const dzChin = M.chin * 0.5 * gs(y - 0.1, 1.5) * gs(x, 2.7) * ss(8, 11, z) + M.brow * 0.28 * gs(y - 13.4, 0.9) * gs(Math.max(0, ax - 2.4), 2.6) * ss(9.5, 12.5, z); // 턱 끝·눈썹뼈
-    x += nx + dxJaw; y += ny + ly + dyLen; z += nz + lz + dzChin;
+    x += nx + dxJaw; y = y0 + ny + ly + dyLen; z += nz + lz + dzChin;
     o[i] = x + hp.x; o[i + 1] = y + hp.y; o[i + 2] = z + hp.z;
   }
   g = new THREE.BufferGeometry(); for (const nm of Object.keys(src.attributes)) if (nm !== 'position') g.setAttribute(nm, src.attributes[nm]); g.setAttribute('position', new THREE.BufferAttribute(o, 3)); g.setIndex(src.index); g.boundingSphere = src.boundingSphere;
@@ -159,9 +164,11 @@ function morphGeo(src: THREE.BufferGeometry, key: string, hp: THREE.Vector3, M: 
 }
 
 /** 얼굴 그림의 텍셀마다 그 자리의 3D 좌표(머리 뼈 기준 cm) — 얼굴 메시의 삼각형을 UV 공간에 칠해 만든다(머리 묶음마다 한 번) */
-const PM = 256, posMaps = new Map<string, Float32Array>(), eyeMaps = new Map<string, Uint8Array>(); /* eyeMaps: 그 텍셀이 눈알 메시(따로 떨어진 작은 덩어리)인가 */
+/** 좌표 지도의 한 변: 생성한 머리는 그림 조각이 잘게 흩어져 있어 더 촘촘하게(성기면 조각 경계에서 옆 조각의 자리를 읽어 네모난 얼룩이 생긴다) */
+const pmSize = (h: HeadAsset) => (h.big ? 512 : 256);
+const posMaps = new Map<string, Float32Array>(), eyeMaps = new Map<string, Uint8Array>(); /* eyeMaps: 그 텍셀이 눈알 메시(따로 떨어진 작은 덩어리)인가 */
 function posMap(h: HeadAsset, hp: THREE.Vector3): Float32Array {
-  let m = posMaps.get(h.name); if (m) return m; m = new Float32Array(PM * PM * 3).fill(NaN);
+  let m = posMaps.get(h.name); if (m) return m; const PM = pmSize(h); m = new Float32Array(PM * PM * 3).fill(NaN);
   const g = h.geo.face, P = g.attributes.position, U = g.attributes.uv, I = g.index!, em = new Uint8Array(PM * PM); eyeMaps.set(h.name, em);
   // 눈알 찾기: 같은 자리의 정점을 하나로 보고 이어진 덩어리를 나눈 뒤, 눈 자리에 있는 3.4cm보다 작은 덩어리
   const par = new Int32Array(P.count).map((_, i) => i), find = (i: number): number => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; }, uni = (a: number, b: number) => { a = find(a); b = find(b); if (a !== b) par[a] = b; };
@@ -180,7 +187,7 @@ function posMap(h: HeadAsset, hp: THREE.Vector3): Float32Array {
 const hairlines = new Map<string, number | null>();
 function hairlineOf(h: HeadAsset, hp: THREE.Vector3): number | null {
   if (hairlines.has(h.name)) return hairlines.get(h.name)!;
-  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d', { willReadFrequently: true })!; g.drawImage(h.face.image as CanvasImageSource, 0, 0, S, S);
+  const S = pmSize(h), cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d', { willReadFrequently: true })!; g.drawImage(h.face.image as CanvasImageSource, 0, 0, S, S);
   const d = g.getImageData(0, 0, S, S).data, pm = posMap(h, hp), la = h.avg[0] * 0.3 + h.avg[1] * 0.59 + h.avg[2] * 0.11, NB = 36, dark = new Float32Array(NB), cnt = new Float32Array(NB);
   for (let i = 0; i < S * S; i++) { const x = pm[i * 3]; if (x !== x || Math.abs(x) > 2.2) continue; const y = pm[i * 3 + 1] - 12.5, z = pm[i * 3 + 2] - 3.3; if (z < 2) continue; const r = Math.hypot(x, y, z), hy = 12.5 + (Math.PI / 2 - Math.acos(y / r)) * 10, b = Math.floor((hy - 15) / 0.25); if (b < 0 || b >= NB) continue;
     const l = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11; cnt[b]++; if (l < la * 0.55) dark[b]++; }
@@ -191,7 +198,7 @@ function hairlineOf(h: HeadAsset, hp: THREE.Vector3): number | null {
 const paints = new Map<string, Float32Array>();
 function paintOf(h: HeadAsset, hp: THREE.Vector3): Float32Array {
   let m = paints.get(h.name); if (m) return m; m = new Float32Array(HAIR_BINS); const cnt = new Float32Array(HAIR_BINS);
-  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d', { willReadFrequently: true })!; g.drawImage(h.face.image as CanvasImageSource, 0, 0, S, S);
+  const S = pmSize(h), cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d', { willReadFrequently: true })!; g.drawImage(h.face.image as CanvasImageSource, 0, 0, S, S);
   const d = g.getImageData(0, 0, S, S).data, pm = posMap(h, hp), la = h.avg[0] * 0.3 + h.avg[1] * 0.59 + h.avg[2] * 0.11;
   for (let i = 0; i < S * S; i++) { const x = pm[i * 3]; if (x !== x) continue; const b = hairBin(x, pm[i * 3 + 1], pm[i * 3 + 2]); if (b < 0) continue; cnt[b]++; if (d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11 < la * 0.55) m[b]++; }
   for (let b = 0; b < HAIR_BINS; b++) m[b] = cnt[b] ? m[b] / cnt[b] : 0;
@@ -200,20 +207,20 @@ function paintOf(h: HeadAsset, hp: THREE.Vector3): Float32Array {
 /** 선수별 얼굴 그림(67차 '개성'): 머리 묶음의 그림에서 ① 두피에 그려진 머리·눈썹을 이 선수 머리색으로(눈썹은 굵기 값만큼 진하게·옅게) ② 수염 1 까칠·3 콧수염+턱·4 콧수염을 점으로 그린다.
     재질이 그림에 피부색(tint)을 곱하므로 머리색 픽셀은 미리 tint로 나눠 둔다 */
 const faceTexs = new Map<string, THREE.Texture>();
-function faceTexFor(h: HeadAsset, hp: THREE.Vector3, hairHex: string, tint: THREE.Color, beard: number, brow: number, eyeC: number, scalpK = 1): THREE.Texture {
-  const key = [h.name, hairHex, tint.getHexString(), beard, brow, eyeC, scalpK].join(); let t = faceTexs.get(key); if (t) return t;
-  const S = 512, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d', { willReadFrequently: true })!; g.drawImage(h.face.image as CanvasImageSource, 0, 0, S, S);
+function faceTexFor(h: HeadAsset, hp: THREE.Vector3, hairHex: string, tint: THREE.Color, beard: number, brow: number, eyeC: number, scalpK = 1, cover: Float32Array | null = null, coverKey = ''): THREE.Texture {
+  const key = [h.name, hairHex, tint.getHexString(), beard, brow, eyeC, scalpK, coverKey].join(); let t = faceTexs.get(key); if (t) return t;
+  const S = h.big ? 768 : 512, PM = pmSize(h), KS = S / PM, cyF = canonY(h), cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d', { willReadFrequently: true })!; g.drawImage(h.face.image as CanvasImageSource, 0, 0, S, S);
   const MOb = brow, im = g.getImageData(0, 0, S, S), d = im.data, pm = posMap(h, hp), em = eyeMaps.get(h.name)!, eyeT = eyeC === 2 ? [96 / tint.r, 132 / tint.g, 172 / tint.b].map(v => Math.min(255, v)) : eyeC === 3 ? [104 / tint.r, 134 / tint.g, 100 / tint.b].map(v => Math.min(255, v)) : eyeC === 1 ? [150 / tint.r, 104 / tint.g, 58 / tint.b].map(v => Math.min(255, v)) : null, la = h.avg[0] * 0.3 + h.avg[1] * 0.59 + h.avg[2] * 0.11, hc = new THREE.Color(hairHex), toS = (v: number) => Math.pow(Math.max(0, v), 1 / 2.2) * 255;
   const hr = [toS(hc.r / Math.max(0.05, tint.r)), toS(hc.g / Math.max(0.05, tint.g)), toS(hc.b / Math.max(0.05, tint.b))];
   const at = (px: number, py: number, c: number) => { // 좌표 지도를 부드럽게(겹선형) 읽는다 — 빈 칸이 끼면 가장 가까운 칸
-    const fx = Math.min(PM - 1.001, Math.max(0, px / 2 - 0.5)), fy = Math.min(PM - 1.001, Math.max(0, py / 2 - 0.5)), x0 = fx | 0, y0 = fy | 0, tx = fx - x0, ty = fy - y0, a = pm[(y0 * PM + x0) * 3 + c], b = pm[(y0 * PM + x0 + 1) * 3 + c], e = pm[((y0 + 1) * PM + x0) * 3 + c], f = pm[((y0 + 1) * PM + x0 + 1) * 3 + c];
-    return a === a && b === b && e === e && f === f ? (a * (1 - tx) + b * tx) * (1 - ty) + (e * (1 - tx) + f * tx) * ty : pm[((py >> 1) * PM + (px >> 1)) * 3 + c]; };
+    const fx = Math.min(PM - 1.001, Math.max(0, px / KS - 0.5)), fy = Math.min(PM - 1.001, Math.max(0, py / KS - 0.5)), x0 = fx | 0, y0 = fy | 0, tx = fx - x0, ty = fy - y0, a = pm[(y0 * PM + x0) * 3 + c], b = pm[(y0 * PM + x0 + 1) * 3 + c], e = pm[((y0 + 1) * PM + x0) * 3 + c], f = pm[((y0 + 1) * PM + x0 + 1) * 3 + c];
+    return a === a && b === b && e === e && f === f && Math.abs(a - f) < 1.2 && Math.abs(b - e) < 1.2 /* 그림 조각의 경계(네 칸이 서로 먼 자리)에선 섞지 않는다 */ ? (a * (1 - tx) + b * tx) * (1 - ty) + (e * (1 - tx) + f * tx) * ty : pm[(Math.min(PM - 1, (py / KS) | 0) * PM + Math.min(PM - 1, (px / KS) | 0)) * 3 + c]; };
   // 그려진 머리의 밝기(정수리의 어두운 픽셀 가운데값) — 이 밝기가 머리색 그대로가 되게
   let L0 = 28; { const a: number[] = []; for (let py = 0; py < S; py += 3) for (let px = 0; px < S; px += 3) { const y = at(px, py, 1); if (!(y > 17)) continue; const i = (py * S + px) * 4, l = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; if (l < la * 0.45) a.push(l); } if (a.length > 20) { a.sort((p, q) => p - q); L0 = Math.max(10, a[a.length >> 1]); } }
   for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
-    const x = at(px, py, 0); if (x !== x) continue; const y = at(px, py, 1), z = at(px, py, 2);
+    const x = at(px, py, 0); if (x !== x) continue; const yr = at(px, py, 1), y = cyF ? cyF(yr) : yr, z = at(px, py, 2);
     const i = (py * S + px) * 4, r = d[i], gg = d[i + 1], b = d[i + 2], l = r * 0.3 + gg * 0.59 + b * 0.11, ax = Math.abs(x);
-    if (em[(py >> 1) * PM + (px >> 1)]) { // 눈알: 홍채(어둡고 색이 있는 픽셀)만 눈 색으로 — 흰자·동공은 그대로
+    if (em[Math.min(PM - 1, (py / KS) | 0) * PM + Math.min(PM - 1, (px / KS) | 0)]) { // 눈알: 홍채(어둡고 색이 있는 픽셀)만 눈 색으로 — 흰자·동공은 그대로
       if (eyeT && l > 20 && l < 150) { const mx = Math.max(r, gg, b), sat = mx ? (mx - Math.min(r, gg, b)) / mx : 0; if (sat > 0.2 || l < 100) { const k = Math.max(0.45, Math.min(1.7, l / 62)), w = 0.88; d[i] = r + (eyeT[0] * k - r) * w; d[i + 1] = gg + (eyeT[1] * k - gg) * w; d[i + 2] = b + (eyeT[2] * k - b) * w; } }
       continue; }
     const wBrow = ss(12.4, 12.9, y) * ss(15.5, 15.0, y) * ss(0.7, 1.1, ax) * ss(6.0, 5.5, ax) * ss(7.5, 8.5, z), ear = ax > 6.6 && y < 14.5 && z > -2 && z < 4 ? 0 : 1, wScalp = Math.max(ss(14.8, 15.6, y), ss(3.5, 2.2, z) * ss(5.5, 7, y)) * ear * (1 - wBrow);
@@ -222,6 +229,7 @@ function faceTexFor(h: HeadAsset, hp: THREE.Vector3, hairHex: string, tint: THRE
         const sk = wBrow > wScalp ? 1 : scalpK, q = 0.9 * (1 - sk); /* 직접 만든 머리카락을 쓰면(scalpK < 1) 두피에 그려진 원래 머리를 살색 쪽으로 — 이마선이 서로 달라 띠처럼 남았다 */
         d[i] = r + (Math.min(255, hr[0] * k) * sk + h.avg[0] * q - r) * w; d[i + 1] = gg + (Math.min(255, hr[1] * k) * sk + h.avg[1] * q - gg) * w; d[i + 2] = b + (Math.min(255, hr[2] * k) * sk + h.avg[2] * q - b) * w; }
       if (wBrow + wScalp > 0.6) continue; }
+    if (cover) { const c = hairSample(cover, x, yr, z); if (c > 0.04) { const w = ss(0.04, 0.85, c) * 0.42, k = 0.62; d[i] = r + (Math.min(255, hr[0] * k) - r) * w; d[i + 1] = gg + (Math.min(255, hr[1] * k) - gg) * w; d[i + 2] = b + (Math.min(255, hr[2] * k) - b) * w; if (c > 0.7) continue; } } // 민머리 얼굴: 머리카락이 덮는 두피에 머리 밑동 그늘
     if (ax > 1.4 && ax < 5.2 && y > 10.5 && y < 12.7 && z > 9 && r > gg * 1.55 && r > 90) { const k = 0.7; d[i] = r + (h.avg[0] - r) * k; d[i + 1] = gg + (h.avg[1] - gg) * k; d[i + 2] = b + (h.avg[2] - b) * k; continue; } // 눈가의 붉은 테를 살색 쪽으로
     if (!beard || beard === 2 || z < 0.5 || y > 9) continue;
     const mous = gs(y - 5.35, 0.6) * gs(Math.max(0, ax - 1.6), 1.2) * ss(10.3, 11.8, z) * (1 - gs(x, 0.3) * 0.45), goat = Math.max(gs(x, 1.9) * gs(y - 0.3, 1.5) * ss(7.5, 10, z), gs(ax - 2.6, 0.42) * gs(y - 3.0, 1.1) * ss(9, 11, z) * 0.85, gs(x, 0.7) * gs(y - 2.5, 0.5) * ss(10, 11.5, z));
@@ -230,18 +238,23 @@ function faceTexFor(h: HeadAsset, hp: THREE.Vector3, hairHex: string, tint: THRE
     const hsh = (Math.imul(px * 73856093 ^ py * 19349663, 2654435761) >>> 0) / 4294967296, a = beard === 1 ? (hsh < 0.5 ? 0.3 : 0.1) * Math.min(1, m * 1.2) : Math.min(1, m * 1.5) * (0.62 + 0.3 * hsh), dk = 0.6, sm = beard === 1 ? 0.45 : 0; // 까칠한 수염은 머리색과 어두운 살색의 중간(밝은 머리색이 얼룩처럼 뜨지 않게)
     d[i] = r + ((hr[0] * dk) * (1 - sm) + r * 0.45 * sm - r) * a; d[i + 1] = gg + ((hr[1] * dk) * (1 - sm) + gg * 0.45 * sm - gg) * a; d[i + 2] = b + ((hr[2] * dk) * (1 - sm) + b * 0.45 * sm - b) * a;
   }
+  if (h.big) { // 그림 조각 바깥 테두리(삼각형이 덮지 않는 여백 텍셀)는 칠해지지 않아 조각 경계가 가는 선으로 보였다 — 옆의 칠한 텍셀 색을 세 번 번지게
+    const ok = new Uint8Array(S * S); for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) { const v = pm[(Math.min(PM - 1, (py / KS) | 0) * PM + Math.min(PM - 1, (px / KS) | 0)) * 3]; ok[py * S + px] = v === v ? 1 : 0; }
+    for (let it = 0; it < 3; it++) { const nx = ok.slice(); for (let py = 1; py < S - 1; py++) for (let px = 1; px < S - 1; px++) { const i = py * S + px; if (ok[i]) continue; const j = ok[i - 1] ? i - 1 : ok[i + 1] ? i + 1 : ok[i - S] ? i - S : ok[i + S] ? i + S : -1; if (j < 0) continue; d[i * 4] = d[j * 4]; d[i * 4 + 1] = d[j * 4 + 1]; d[i * 4 + 2] = d[j * 4 + 2]; nx[i] = 1; } ok.set(nx); }
+  }
   g.putImageData(im, 0, 0); t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; faceTexs.set(key, t); return t;
 }
 
 export class CharRig {
-  group = new THREE.Group(); /** 직접 만든 머리 모양의 열쇠(확인용) */ hairKey = '';
+  group = new THREE.Group(); /** 직접 만든 머리 모양의 열쇠(확인용) */ hairKey = ''; /** 고른 얼굴(머리 묶음)의 이름(확인용) */ headKey = '';
   private bones: THREE.Bone[]; private shadowers: THREE.Mesh[] = [];
   /** 가까이용(전체)·멀리용(줄인 메시 — 묶음의 이름 끝이 L) */ private hi: THREE.Mesh[] = []; private lo: THREE.Mesh[] = []; private near = false;
   /** 뼈마다: 매달린 우리 뼈(없으면 null)와 기준 회전(모델 공간) */
   private src: (THREE.Object3D | null)[]; private ref: THREE.Quaternion[]; private mq: THREE.Quaternion[]; private par: number[]; private restL: THREE.Quaternion[];
   private hipsI: number; private sG: number; private legK: number;
   constructor(pk: CharPick, look: CharLook, s: SrcBones) {
-    const dbg = !!DBG.list, a = pk.body, h = pk.head, MO = look.feat ? morphOf(look.feat, h.meta.tr) : null, own = DBG.styles ? STYLES[DBG.styles[(DBG.si = (DBG.si ?? 0) + 1) % DBG.styles.length]] ?? null : OWN.hair ? hairFor(look.hairOn ? look.hairStyle ?? 0 : 0, look.feat ?? { seed: 1 }, look.tone ?? 1, !!look.nat && ASIA.has(look.nat), look.nameEn) : null, hh = own ? null : look.hairOn || dbg ? pk.hair : null, bh = look.beardOn || dbg ? pk.beard : null;
+    const dbg = !!DBG.list, a = pk.body, h = pk.head, MO = look.feat ? morphOf(look.feat, h.meta.tr, h.big ? 0.5 : 1) : null, own = DBG.styles ? STYLES[DBG.styles[(DBG.si = (DBG.si ?? 0) + 1) % DBG.styles.length]] ?? null : OWN.hair ? hairFor(look.hairOn ? look.hairStyle ?? 0 : 0, look.feat ?? { seed: 1 }, look.tone ?? 1, !!look.nat && ASIA.has(look.nat), look.nameEn) : null, hh = own ? null : look.hairOn || dbg ? pk.hair : null, bh = look.beardOn || dbg ? pk.beard : null;
+    this.headKey = h.name;
     const bones = this.bones = makeBones(a.bones), sk = new THREE.Skeleton(bones, a.inv);
     this.sG = look.stand / a.height; this.legK = (a.hipY * this.sG) / look.hipY;
     this.group.rotation.y = Math.PI / 2; this.group.scale.set(this.sG * look.bulk, this.sG, this.sG * look.bulk);
@@ -253,12 +266,13 @@ export class CharRig {
     for (const [n, o, al] of pairs) { const i = byName.get(n); if (i === undefined) continue; this.src[i] = o; if (al) this.ref[i].premultiply(al); }
     this.hipsI = byName.get('Hips') ?? 0; const hp = new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(a.inv[byName.get('Head') ?? 0]).invert()); // 머리 뼈 자리(뼈대 공간)
     { const hi = byName.get('Neck') ?? byName.get('Head'); if (hi !== undefined && look.bulk !== 1) bones[hi].scale.set(1 / look.bulk, 1, 1 / look.bulk); } // 체격 배율이 목·머리까지 넓히지 않게
+    const hl = own ? hairlineOf(h, hp) : null, ownSt = !own ? null : hl === null ? (h.lm ? { ...own, line: Math.round((own.line + Math.max(-1.6, Math.min(1.2, h.lm[3] + 5.5 - 18.3))) * 20) / 20 } /* 민머리 얼굴: 눈썹 위 5.5cm를 이마선으로 */ : own) : { ...own, line: Math.round((own.line + Math.max(-1.6, Math.min(1.2, hl - 18.3 - 0.25))) * 20) / 20 }; /* 이마선은 그 얼굴에 그려진 원래 이마선에 맞춘다(조금 아래까지 덮는다) */
     // 재질
     const hairT = (avg: number[] | null) => tintOf(look.hair, avg ?? [107, 79, 56], 0.3, 6);
     const M: Record<string, THREE.Material | null> = {
       skin: cached('s' + a.name + look.skin, () => skinMat(a.skin, tintOf(look.skin, a.avg, 0, 2.4))), shirtF: look.front, shirtB: look.back,
       flat: cached('vc', () => new THREE.MeshLambertMaterial({ vertexColors: true })),
-      face: (() => { const tint = tintOf(look.skin, h.avg, 0, 2.4); if (!MO || !look.feat) return cached('f' + h.name + look.skin, () => skinMat(h.face, tint)); const ec = look.feat.eyeColor ?? 0, ft = faceTexFor(h, hp, look.hair, tint, look.feat.beard ?? 0, Math.max(-1, Math.min(1, MO.brow)), ec === 2 && lookBit(look.feat.seed, 77) < 0.3 ? 3 : ec, 1); /* 눈 색 2(푸른·회색) 가운데 셋에 하나는 초록 */ return cached('f' + ft.uuid + look.skin, () => skinMat(ft, tint)); })(),
+      face: (() => { const tint = tintOf(look.skin, h.avg, 0, 2.4); if (!MO || !look.feat) return cached('f' + h.name + look.skin, () => skinMat(h.face, tint)); const ec = look.feat.eyeColor ?? 0, ft = faceTexFor(h, hp, look.hair, tint, look.feat.beard ?? 0, Math.max(-1, Math.min(1, MO.brow)), ec === 2 && lookBit(look.feat.seed, 77) < 0.3 ? 3 : ec, 1, ownSt && h.big ? hairCover(ownHair(h.name, h.geo.face, hp, paintOf(h, hp), ownSt, look.feat.seed, false)) : null, ownSt && h.big ? JSON.stringify(ownSt) : ''); /* 눈 색 2(푸른·회색) 가운데 셋에 하나는 초록 */ return cached('f' + ft.uuid + look.skin, () => skinMat(ft, tint)); })(),
       hair: hh && hh.hair ? cached('h' + hh.name + look.hair, () => new THREE.MeshLambertMaterial({ map: hh.hair!, color: hairT(hh.hairAvg), alphaTest: 0.32, side: THREE.DoubleSide })) : null,
       beard: bh && (bh.beard || bh.hair) ? cached('b' + bh.name + look.hair, () => new THREE.MeshLambertMaterial({ map: (bh.beard ?? bh.hair)!, color: hairT(bh.beard ? bh.beardAvg : bh.hairAvg), alphaTest: 0.32, side: THREE.DoubleSide })) : null,
       lash: h.hair ? cached('l' + h.name, () => new THREE.MeshLambertMaterial({ map: h.hair!, color: new THREE.Color(0.3, 0.3, 0.3), alphaTest: 0.32, side: THREE.DoubleSide })) : null,
@@ -271,12 +285,12 @@ export class CharRig {
     const parts: [Geos, string[]][] = [[a.geo, ['skin', 'shirtF', 'shirtB', 'flat']], [h.geo, ['face', 'lash']]]; if (hh) parts.push([hh.geo, ['hair']]); if (bh) parts.push([bh.geo, ['beard']]);
     for (const [geo, keys] of parts) for (const k0 of Object.keys(geo)) {
       const low = k0.endsWith('L'), k = low ? k0.slice(0, -1) : k0, m = keys.includes(k) ? M[k] : null; if (!m) continue;
-      const g = k === 'flat' ? flatGeo(a, k0, [look.shorts, look.sock, look.boot]) : MO && (k === 'face' || k === 'beard' || k === 'lash') ? morphGeo(geo[k0], (geo === h.geo ? h.name : bh ? bh.name : '') + k0, hp, MO) : geo[k0], mesh: THREE.SkinnedMesh = new THREE.SkinnedMesh(g, m); mesh.frustumCulled = false; mesh.bind(sk, ident); this.group.add(mesh);
+      const g = k === 'flat' ? flatGeo(a, k0, [look.shorts, look.sock, look.boot]) : MO && (k === 'face' || k === 'beard' || k === 'lash') ? morphGeo(geo[k0], (geo === h.geo ? h.name : bh ? bh.name : '') + k0, hp, MO, geo === h.geo ? canonY(h) : null) : geo[k0], mesh: THREE.SkinnedMesh = new THREE.SkinnedMesh(g, m); mesh.frustumCulled = false; mesh.bind(sk, ident); this.group.add(mesh);
       (low ? this.lo : this.hi).push(mesh); /* 멀리용이 없는 부위(속눈썹)는 가까이에서만 보인다 */
       if (k !== 'hair' && k !== 'lash' && k !== 'beard') this.shadowers.push(mesh);
     }
     if (own) { this.hairKey = own.k; // 직접 만든 머리카락: 맞춤 뼈(머리 뼈 자리, 축이 몸과 나란함)에 그대로 매단다
-      const fi = byName.get('HairFit'), seed = look.feat?.seed ?? 1, hl = hairlineOf(h, hp), st = hl === null ? own : { ...own, line: Math.round((own.line + Math.max(-1.6, Math.min(1.2, hl - 18.3 - 0.25))) * 20) / 20 }; /* 이마선은 그 얼굴에 그려진 원래 이마선에 맞춘다(조금 아래까지 덮는다) */
+      const fi = byName.get('HairFit'), seed = look.feat?.seed ?? 1, st = ownSt ?? own;
       if (fi !== undefined) for (const low of [false, true]) { const mesh = new THREE.Mesh(ownHair(h.name, h.geo.face, hp, paintOf(h, hp), st, seed, low), hairMat(own.tex, look.hair)); mesh.frustumCulled = false; bones[fi].add(mesh); (low ? this.lo : this.hi).push(mesh); }
     }
     this.near = true; this.setDetail(false);

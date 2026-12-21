@@ -166,6 +166,17 @@ function build(sc: Float32Array, paint: Float32Array | null, st: HairStyle, seed
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 10, 0), 24);
   return g;
 }
+/** 머리카락이 덮는 정도(방향 칸마다 0~1) — 민머리 얼굴 그림의 두피에 머리 밑동 그늘을 깔 때 쓴다(안 깔면 짧게 깎은 머리·페이드 사이로 맨살이 그대로 비친다) */
+const covers = new WeakMap<THREE.BufferGeometry, Float32Array>();
+export function hairCover(g: THREE.BufferGeometry): Float32Array {
+  let m = covers.get(g); if (m) return m; const raw = new Float32Array(NA * NP), P = g.attributes.position, C = g.attributes.color;
+  for (let i = 0; i < P.count; i++) { const b = hairBin(P.getX(i), P.getY(i), P.getZ(i)); if (b >= 0) raw[b] = Math.max(raw[b], C.getW(i)); }
+  m = new Float32Array(NA * NP); for (let j = 0; j < NP; j++) for (let i = 0; i < NA; i++) { let mx = 0, sum = 0, n = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const jj = j + dj; if (jj < 0 || jj >= NP) continue; const v = raw[jj * NA + ((i + di + NA) % NA)]; mx = Math.max(mx, v); sum += v; n++; } m[j * NA + i] = raw[j * NA + i] > 0 ? raw[j * NA + i] : Math.min(mx, sum / n * 2); }
+  for (let it = 0; it < 2; it++) { const c = m.slice(); for (let j = 0; j < NP; j++) for (let i = 0; i < NA; i++) { let sum = 0, n = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const jj = j + dj; if (jj < 0 || jj >= NP) continue; const w = dj || di ? 1 : 2; sum += c[jj * NA + ((i + di + NA) % NA)] * w; n += w; } m[j * NA + i] = sum / n; } } // 칸 경계가 얼굴 그림에 네모로 찍히지 않게 고르게
+  covers.set(g, m); return m;
+}
+/** 방향 칸 지도를 (머리 뼈 기준 cm) 자리에서 부드럽게 읽는다 */
+export function hairSample(m: Float32Array, x: number, yy: number, zz: number): number { const y = yy - CY, z = zz - CZ, r = Math.hypot(x, y, z); return r < 2 ? 0 : rad(m, Math.acos(Math.max(-1, Math.min(1, y / r))), Math.atan2(x, z)); }
 const geos = new Map<string, THREE.BufferGeometry>();
 /** 이 얼굴(머리 묶음)에 맞춘 머리카락 지오메트리. face = 얼굴 메시(자리만 읽는다), hp = 머리 뼈 자리 */
 export function ownHair(head: string, face: THREE.BufferGeometry, hp: THREE.Vector3, paint: Float32Array | null, st: HairStyle, seed: number, lo: boolean): THREE.BufferGeometry {
