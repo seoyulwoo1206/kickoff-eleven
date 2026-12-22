@@ -70,7 +70,7 @@ export class ThreeRenderer implements IRenderer {
     const shadows = q !== 'low'; this.gl.shadowMap.enabled = shadows; this.sun.castShadow = shadows;
     const sz = q === 'high' ? 2048 : 1024; if (this.sun.shadow.mapSize.width !== sz) { this.sun.shadow.mapSize.set(sz, sz); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; } }
     if (this.stadium) { this.scene.remove(this.stadium.group); }
-    this.stadium = buildStadium(q); this.scene.add(this.stadium.group); if (this.modelSim) tintCrowd(this.stadium, this.modelSim.M.kit[0].c1, this.modelSim.M.kit[1].c1);
+    this.stadium = buildStadium(q); this.stadium.group.updateMatrixWorld(true); this.stadium.group.traverse(o => { o.matrixAutoUpdate = false; }); /* 1222-D: 경기장 물체(180여 개)는 자리가 안 바뀐다(관중·그물은 인스턴스 행렬·정점만 바뀜) — 매 프레임 행렬을 다시 짜지 않게 */ this.scene.add(this.stadium.group); if (this.modelSim) tintCrowd(this.stadium, this.modelSim.M.kit[0].c1, this.modelSim.M.kit[1].c1);
     for (const m of this.models.values()) m.lod(q);
     this.scene.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true; });
   }

@@ -10,7 +10,7 @@ import { HAIR_BINS, hairBin, hairCover, hairFor, hairMat, hairSample, hairDir, h
 
 interface BoneDef { n: string; p: number; pos: number[]; quat: number[]; scl: number[]; }
 type Geos = Record<string, THREE.BufferGeometry>;
-export interface BodyAsset { name: string; avg: number[]; height: number; hipY: number; bones: BoneDef[]; geo: Geos; skin: THREE.Texture; inv: THREE.Matrix4[]; restQ: THREE.Quaternion[]; }
+export interface BodyAsset { name: string; avg: number[]; height: number; hipY: number; bones: BoneDef[]; geo: Geos; skin: THREE.Texture; inv: THREE.Matrix4[]; restQ: THREE.Quaternion[]; /** 뼈마다 그 뼈의 정점이 따라갈 뼈(자기 또는 접힌 조상 — `foldMap`) */ fold: Int16Array; }
 export interface HeadAsset { name: string; avg: number[]; hairAvg: number[] | null; beardAvg: number[] | null; geo: Geos; face: THREE.Texture; hair: THREE.Texture | null; beard: THREE.Texture | null; hasHair: boolean; hasBeard: boolean; meta: HeadMeta; /** 두개골(눈썹 위)·턱 치수, 머리 뼈 기준 cm */ skull: { w: number; top: number; zf: number; zb: number }; jaw: { w: number; chin: number; zf: number }; /** 큰 그림(1024²)을 쓰는 머리 — 선수별 얼굴 그림을 768²로 */ big?: boolean; /** 이 얼굴의 표지 높이 [입, 코끝, 눈, 눈썹] — 기성 얼굴과 다르면(생성한 머리) `canonY`가 기성 자리로 대응시킨다 */ lm?: number[]; }
 export const CHARS: { ready: boolean; /** 옵션으로 끔(`opts.chars`) — 묶음을 받았어도 예전 모델 */ off: boolean; body: BodyAsset | null; heads: HeadAsset[] } = { ready: false, off: false, body: null, heads: [] };
 /** 틀 하나(2026-12-22, 사용자: '선수 전체를 하나의 AI 모형틀로, 키·몸무게·머리카락·눈 등만 바꿔 개성만'): 모든 선수가 이 머리 묶음 하나를 쓰고 변형·피부색·머리카락·수염 그림·눈 크기로만 달라진다. 받는 것도 몸 + 이 머리뿐(배포본 약 1.5MB). null이면 전처럼 여러 얼굴에서 고른다 */
@@ -62,17 +62,28 @@ function makeBones(defs: BoneDef[]): THREE.Bone[] {
 const tex = (url: string) => new Promise<THREE.Texture>((res, rej) => new THREE.TextureLoader().load(url, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; res(t); }, undefined, rej));
 const bin = (url: string) => fetch(url).then(r => { if (!r.ok) throw new Error(url); return r.arrayBuffer(); });
 
+/** 우리 뼈가 움직이는 뼈(`CharRig`의 짝)와 메시를 매다는 맞춤 뼈 — 이 뼈들과 그 조상만 매 프레임 계산한다 */
+const LIVE = new Set(['Hips', 'Spine', 'Head', 'HairFit', 'BeardFit', ...['Left', 'Right'].flatMap(s => ['UpLeg', 'Leg', 'Foot', 'Arm', 'ForeArm'].map(n => s + n))]);
+/** 1222-D: 움직이지 않는 뼈(손·손가락·발끝 — 부모에 늘 쉬는 자세로 붙어 있다)는 가장 가까운 '살아 있는' 조상으로 접는다. 묶을 때의 자세가 쉬는 자세라(`inv` = 쉬는 자세의 역행렬) 정점을 조상 뼈에 매달아도 결과가 같다 — 뼈 67개 가운데 20개쯤만 남는다 */
+function foldMap(defs: BoneDef[]): Int16Array {
+  const n = defs.length, live = new Uint8Array(n), f = new Int16Array(n);
+  for (let i = 0; i < n; i++) if (LIVE.has(defs[i].n)) for (let j = i; j >= 0 && !live[j]; j = defs[j].p) live[j] = 1;
+  for (let i = 0; i < n; i++) { let j = i; while (!live[j] && defs[j].p >= 0) j = defs[j].p; f[i] = live[j] ? j : i; }
+  return f;
+}
+function foldSkin(geo: Geos, f: Int16Array) { for (const g of Object.values(geo)) { const a = g.attributes.skinIndex.array as Uint16Array; for (let i = 0; i < a.length; i++) a[i] = f[a[i]]; } }
 export async function loadChars(base = './chars/'): Promise<void> {
   try {
     const idx = await (await fetch(base + 'index.json')).json() as { body: string; heads: { name: string; hair: boolean; beard: boolean; beardOwn: boolean; big?: boolean; lm?: number[] }[] };
     const [bbuf, skin] = await Promise.all([bin(base + idx.body + '.bin'), tex(base + idx.body + '_skin.jpg')]);
     const { head, geo } = parse(bbuf), bones = makeBones(head.bones), tmp = new THREE.Group(); bones.forEach((b, i) => { if (head.bones[i].p < 0) tmp.add(b); }); tmp.updateMatrixWorld(true);
     const inv = bones.map(b => new THREE.Matrix4().copy(b.matrixWorld).invert()), restQ = bones.map(b => b.getWorldQuaternion(new THREE.Quaternion())); // 쉬는(T자) 자세: 뼈대 공간의 역행렬·회전
-    CHARS.body = { name: head.name, avg: head.avg, height: head.height, hipY: head.hipY, bones: head.bones, geo, skin, inv, restQ };
+    const fold = foldMap(head.bones); foldSkin(geo, fold);
+    CHARS.body = { name: head.name, avg: head.avg, height: head.height, hipY: head.hipY, bones: head.bones, geo, skin, inv, restQ, fold };
     const heads = await Promise.all(idx.heads.filter(h => !ONE.head || h.name === ONE.head).map(async h => {
       try {
         const [buf, face, hair, beard] = await Promise.all([bin(base + 'h_' + h.name + '.bin'), tex(base + 'h_' + h.name + '_face.jpg'), h.hair ? tex(base + 'h_' + h.name + '_hair.png') : null, h.beardOwn ? tex(base + 'h_' + h.name + '_beard.png') : null]);
-        const q = parse(buf); return { name: h.name, avg: q.head.avg, hairAvg: q.head.hairAvg, beardAvg: q.head.beardAvg, geo: q.geo, face, hair, beard, hasHair: !!q.geo.hair, hasBeard: !!q.geo.beard, skull: q.head.skull, jaw: q.head.jaw, big: !!h.big, lm: h.lm, meta: META[h.name] ?? DEF_META } as HeadAsset;
+        const q = parse(buf); foldSkin(q.geo, fold); return { name: h.name, avg: q.head.avg, hairAvg: q.head.hairAvg, beardAvg: q.head.beardAvg, geo: q.geo, face, hair, beard, hasHair: !!q.geo.hair, hasBeard: !!q.geo.beard, skull: q.head.skull, jaw: q.head.jaw, big: !!h.big, lm: h.lm, meta: META[h.name] ?? DEF_META } as HeadAsset;
       } catch { return null; }
     }));
     CHARS.heads = heads.filter((h): h is HeadAsset => !!h);
@@ -110,7 +121,7 @@ export interface CharLook { skin: string; hair: string; hairOn: boolean; /** 머
 
 const QG = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), QGi = QG.clone().invert();
 const ARM_DOWN = [new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2)]; // T자 자세의 팔을 몸 옆으로 내리는 회전(모델 공간)
-const _q = new THREE.Quaternion(), _qi = new THREE.Quaternion(), _v = new THREE.Vector3();
+const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _m4 = new THREE.Matrix4();
 /** 그림의 평균색(0~255, sRGB)을 원하는 색으로 바꾸는 곱 색 */
 const tintOf = (hex: string, avg: number[], lo: number, hi: number) => { const c = new THREE.Color(hex), a = avg.map(v => Math.pow(Math.max(8, v) / 255, 2.2)); return new THREE.Color(Math.min(hi, Math.max(lo, c.r / a[0])), Math.min(hi, Math.max(lo, c.g / a[1])), Math.min(hi, Math.max(lo, c.b / a[2]))); };
 
@@ -278,13 +289,14 @@ export class CharRig {
   /** 뼈마다: 매달린 우리 뼈(없으면 null)와 기준 회전(모델 공간) */
   private src: (THREE.Object3D | null)[]; private ref: THREE.Quaternion[]; private mq: THREE.Quaternion[]; private par: number[]; private restL: THREE.Quaternion[];
   private hipsI: number; private sG: number; private legK: number;
+  /** 1222-D: 뼈대는 장면에 넣지 않고 `sync`가 모델 공간 행렬을 직접 쓴다 — `chain` 우리 뼈에서 root 바로 아래까지의 조상(위에서부터), `need` 모델 공간 회전이 필요한 뼈(매달린 뼈와 그 조상), `ord` 부모가 먼저 오는 순서, `fits` 맞춤 뼈를 따라가는 메시, `hipsUp` 우리 골반과 root 사이의 조상 */
+  private chain: (THREE.Object3D[] | null)[] | null = null; private need: number[] = []; private ord: number[] = []; private fits: [THREE.Object3D, number][] = []; private hipsUp: THREE.Object3D[] = [];
   constructor(pk: CharPick, look: CharLook, s: SrcBones) {
     const dbg = !!DBG.list, a = pk.body, h = pk.head, MO = look.feat && !h.meta.who ? { ...morphOf(look.feat, h.meta.tr, ONE.head ? 0.85 : h.big ? 0.5 : 1), smile: h.meta.smile ?? 0 } : null, own = DBG.styles ? STYLES[DBG.styles[(DBG.si = (DBG.si ?? 0) + 1) % DBG.styles.length]] ?? null : OWN.hair ? hairFor(look.hairOn ? look.hairStyle ?? 0 : 0, look.feat ?? { seed: 1 }, look.tone ?? 1, !!look.nat && ASIA.has(look.nat), look.nameEn) : null, hh = own ? null : look.hairOn || dbg ? pk.hair : null, bh = look.beardOn || dbg ? pk.beard : null;
     this.headKey = h.name;
     const bones = this.bones = makeBones(a.bones), sk = new THREE.Skeleton(bones, a.inv);
     this.sG = look.stand / a.height; this.legK = (a.hipY * this.sG) / look.hipY;
     this.group.rotation.y = Math.PI / 2; this.group.scale.set(this.sG * look.bulk, this.sG, this.sG * look.bulk);
-    a.bones.forEach((d, i) => { if (d.p < 0) this.group.add(bones[i]); });
     const byName = new Map(a.bones.map((d, i) => [d.n, i] as [string, number]));
     const pairs: [string, THREE.Object3D, THREE.Quaternion | null][] = [['Hips', s.hips, null], ['Spine', s.torso, null], ['Head', s.head, null]];
     for (let i = 0; i < 2; i++) pairs.push([SIDE[i] + 'UpLeg', s.thigh[i], null], [SIDE[i] + 'Leg', s.shin[i], null], [SIDE[i] + 'Foot', s.foot[i], null], [SIDE[i] + 'Arm', s.arm[i], ARM_DOWN[i]], [SIDE[i] + 'ForeArm', s.fore[i], ARM_DOWN[i]]);
@@ -311,31 +323,47 @@ export class CharRig {
     const parts: [Geos, string[]][] = [[a.geo, ['skin', 'shirtF', 'shirtB', 'flat']], [h.geo, ['face', 'lash']]]; if (hh) parts.push([hh.geo, ['hair']]); if (bh) parts.push([bh.geo, ['beard']]);
     for (const [geo, keys] of parts) for (const k0 of Object.keys(geo)) {
       const low = k0.endsWith('L'), k = low ? k0.slice(0, -1) : k0, m = keys.includes(k) ? M[k] : null; if (!m) continue;
-      const g = k === 'flat' ? flatGeo(a, k0, [look.shorts, look.sock, look.boot]) : MO && (k === 'face' || k === 'beard' || k === 'lash') ? morphGeo(geo[k0], (geo === h.geo ? h.name : bh ? bh.name : '') + k0, hp, MO, geo === h.geo ? canonY(h) : null) : geo[k0], mesh: THREE.SkinnedMesh = new THREE.SkinnedMesh(g, m); mesh.frustumCulled = false; mesh.bind(sk, ident); this.group.add(mesh);
+      const g = k === 'flat' ? flatGeo(a, k0, [look.shorts, look.sock, look.boot]) : MO && (k === 'face' || k === 'beard' || k === 'lash') ? morphGeo(geo[k0], (geo === h.geo ? h.name : bh ? bh.name : '') + k0, hp, MO, geo === h.geo ? canonY(h) : null) : geo[k0], mesh: THREE.SkinnedMesh = new THREE.SkinnedMesh(g, m); mesh.frustumCulled = false; mesh.bind(sk, ident); mesh.bindMode = THREE.DetachedBindMode; mesh.matrixAutoUpdate = false; mesh.updateMatrixWorld = THREE.Mesh.prototype.updateMatrixWorld; /* 뼈 행렬이 모델(group) 공간이므로 메시의 월드 행렬을 되돌리지 않는다(묶음 행렬은 단위 행렬 그대로 — 매 프레임 역행렬을 구하지 않게) */ this.group.add(mesh);
       (low ? this.lo : this.hi).push(mesh); /* 멀리용이 없는 부위(속눈썹)는 가까이에서만 보인다 */
       if (k !== 'hair' && k !== 'lash' && k !== 'beard') this.shadowers.push(mesh);
     }
     if (own) { this.hairKey = own.k; // 직접 만든 머리카락: 맞춤 뼈(머리 뼈 자리, 축이 몸과 나란함)에 그대로 매단다
       const fi = byName.get('HairFit'), seed = look.feat?.seed ?? 1, st = ownSt ?? own;
-      if (fi !== undefined) for (const low of [false, true]) { const mesh = new THREE.Mesh(ownHair(h.name, h.geo.face, hp, paintOf(h, hp), st, seed, low), hairMat(own.tex, look.hair)); mesh.frustumCulled = false; bones[fi].add(mesh); (low ? this.lo : this.hi).push(mesh); }
+      if (fi !== undefined) for (const low of [false, true]) { const mesh = new THREE.Mesh(ownHair(h.name, h.geo.face, hp, paintOf(h, hp), st, seed, low), hairMat(own.tex, look.hair)); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; this.group.add(mesh); this.fits.push([mesh, fi]); (low ? this.lo : this.hi).push(mesh); }
     }
+    { const n = bones.length, par = this.par, seen = new Uint8Array(n), nd = new Uint8Array(n), put = (i: number) => { if (seen[i]) return; if (par[i] >= 0) put(par[i]); seen[i] = 1; this.ord.push(i); };
+      for (let i = 0; i < n; i++) if (a.fold[i] === i) put(i); /* 접힌 뼈는 계산하지 않는다(그 뼈를 따르는 정점이 없다) */
+      for (let i = 0; i < n; i++) if (this.src[i]) for (let j = i; j >= 0 && !nd[j]; j = par[j]) nd[j] = 1;
+      for (const i of this.ord) if (nd[i]) this.need.push(i);
+      for (const b of bones) { b.matrixAutoUpdate = false; b.updateMatrix(); } this.world();
+      const ord = this.ord, inv = a.inv; sk.update = () => { const bm = sk.boneMatrices as Float32Array; /* three가 뼈 텍스처를 만들 때 이 배열을 새것으로 바꾼다 — 매번 다시 읽을 것 */ for (let k = 0; k < ord.length; k++) { const i = ord[k]; _m4.multiplyMatrices(bones[i].matrixWorld, inv[i]).toArray(bm, i * 16); } if (sk.boneTexture) sk.boneTexture.needsUpdate = true; }; } /* 쉬는 자세로 한 번(첫 `sync` 전에 그려져도 뭉개지지 않게) */
     this.near = true; this.setDetail(false);
   }
   setShadow(on: boolean) { for (const m of this.shadowers) m.castShadow = on; }
   /** 가까이(카메라 앞 — 세리머니·입장)면 전체 메시, 아니면 줄인 메시 */
-  setDetail(near: boolean) { if (near === this.near) return; this.near = near; for (const m of this.hi) m.visible = near; for (const m of this.lo) m.visible = !near; }
+  setDetail(near: boolean) { if (near === this.near) return; this.near = near; for (const m of this.hi) if (near) this.group.add(m); else this.group.remove(m); for (const m of this.lo) if (near) this.group.remove(m); else this.group.add(m); } /* 안 쓰는 쪽은 장면에서 뺀다(숨기기만 하면 three가 매 프레임 행렬을 갱신한다) */
   /** 우리 뼈의 자세를 옮긴다. root = PlayerModel.root (모델 공간의 기준) */
+  /** 부모 → 자식 순서로 모델 공간 행렬(`matrixWorld`에 둔다 — three의 장면 갱신을 거치지 않는다)과 맞춤 뼈에 매단 메시 */
+  private world() {
+    const { bones, par, ord } = this;
+    for (let k = 0; k < ord.length; k++) { const i = ord[k], p = par[i], b = bones[i]; if (p >= 0) b.matrixWorld.multiplyMatrices(bones[p].matrixWorld, b.matrix); else b.matrixWorld.copy(b.matrix); }
+    for (const [m, i] of this.fits) { m.matrix.copy(bones[i].matrixWorld); m.matrixWorldNeedsUpdate = true; }
+  }
+  /** 우리 뼈의 자세를 이 뼈대로 옮긴다. 1222-D: 전엔 뼈마다 월드 행렬을 갱신·분해해 회전을 얻고 뼈 67개를 장면에 두어 three가 매 프레임 다시 계산했다(탭에서 선수 25명에 5.6ms + 장면 갱신) —
+      지금은 우리 뼈의 로컬 회전을 root 아래부터 곱해 모델 공간 회전을 얻고(root·중간 뼈에 배율이 없다는 전제), 매달린 뼈만 로컬 행렬을 다시 짠 뒤 `world`가 한 번에 곱한다 */
   sync(root: THREE.Object3D, hips: THREE.Object3D) {
-    root.updateWorldMatrix(true, false); root.getWorldQuaternion(_qi).invert();
-    const { bones, src, ref, mq, par, restL } = this;
-    for (let i = 0; i < bones.length; i++) {
-      const o = src[i], p = par[i];
-      if (o) { o.updateWorldMatrix(true, false); o.getWorldQuaternion(_q); mq[i].copy(_qi).multiply(_q).multiply(ref[i]); } // 모델 공간: D × 기준 회전
-      else mq[i].copy(p >= 0 ? mq[p] : QG).multiply(restL[i]);
-      bones[i].quaternion.copy(p >= 0 ? mq[p] : QG).invert().multiply(mq[i]);
-    }
+    const { bones, src, ref, mq, par, restL, need } = this;
+    if (!this.chain) { this.chain = src.map(o => { if (!o) return null; const c = [o]; for (let q = o.parent; q && q !== root; q = q.parent) c.unshift(q); return c; }); for (let q = hips.parent; q && q !== root; q = q.parent) this.hipsUp.push(q); }
+    const chain = this.chain;
     // 골반 자리: 우리 골반의 모델 공간 자리 → 다리 길이 비율만큼 높이를 맞춰 뼈대 공간으로
-    hips.getWorldPosition(_v); root.worldToLocal(_v); _v.y *= this.legK; _v.applyQuaternion(QGi); const g = this.group.scale;
-    bones[this.hipsI].position.set(_v.x / g.x, _v.y / g.y, _v.z / g.z);
+    _v.copy(hips.position); for (const u of this.hipsUp) _v.multiply(u.scale).applyQuaternion(u.quaternion).add(u.position); /* root 기준 자리(전엔 월드 자리를 구해 root의 역행렬로 되돌렸다) */
+    _v.y *= this.legK; _v.applyQuaternion(QGi); const g = this.group.scale; bones[this.hipsI].position.set(_v.x / g.x, _v.y / g.y, _v.z / g.z);
+    for (let k = 0; k < need.length; k++) {
+      const i = need[k], p = par[i], c = chain[i];
+      if (c) { _q.copy(c[0].quaternion); for (let j = 1; j < c.length; j++) _q.multiply(c[j].quaternion); mq[i].copy(_q).multiply(ref[i]); /* 모델 공간: D × 기준 회전 */
+        const b = bones[i]; _q.copy(p >= 0 ? mq[p] : QG).invert().multiply(mq[i]); b.matrix.compose(b.position, _q, b.scale); }
+      else mq[i].copy(p >= 0 ? mq[p] : QG).multiply(restL[i]);
+    }
+    this.world();
   }
 }
