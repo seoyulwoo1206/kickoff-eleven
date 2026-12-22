@@ -66,7 +66,7 @@ export class ThreeRenderer implements IRenderer {
   setQuality(q: Quality) {
     this.quality = q;
     // 61차: 중 1.5 → 2·저 1 → 1.5 — 화면 배율 3인 폰에서 가로세로 절반~1/3로만 그려 뿌옇게 보였다. 화질 단계는 그림자·관중만 가르고 해상도는 따로
-    this.dpr = Math.min(window.devicePixelRatio || 1, q === 'low' ? 1.5 : 2); this.scale = 1; this.gl.setPixelRatio(this.dpr);
+    this.dpr = Math.min(window.devicePixelRatio || 1, q === 'low' ? 1.5 : 2); this.scale = 1; this.gl.setPixelRatio(this.dpr); if (this.cw) this.sizeOverlay();
     const shadows = q !== 'low'; this.gl.shadowMap.enabled = shadows; this.sun.castShadow = shadows;
     const sz = q === 'high' ? 2048 : 1024; if (this.sun.shadow.mapSize.width !== sz) { this.sun.shadow.mapSize.set(sz, sz); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; } }
     if (this.stadium) { this.scene.remove(this.stadium.group); }
@@ -80,10 +80,12 @@ export class ThreeRenderer implements IRenderer {
   setView(v: number) { this.view = clamp(v, 1, 2.4); }
   setElev(v: number) { this.elev = clamp(v, 0.3, 1.0); }
   setCamMode(m: CamMode) { this.mode = m; if (m === 'intro') { this.camPos.set(CX + 40, 36, CY + 88); this.camLook.set(CX, 1, CY); } }
+  /** 오버레이 캔버스(이름표·화살표·미니맵) 크기. 1222-E: '저'는 배율을 2/3로(1 아래로는 안 내린다) — 갤럭시 탭에서 재 보니 화면을 덮는 투명 2D 캔버스를 매 프레임 올리는 값이 커서, 2000×948 → 1333×632로만 줄여도 36 → 45fps였다 */
+  private sizeOverlay() { const d = Math.min(window.devicePixelRatio || 1, 2), od = this.quality === 'low' ? Math.max(1, d * 2 / 3) : d, w = Math.round(this.cw * od), h = Math.round(this.ch * od); if (this.ovCv.width !== w || this.ovCv.height !== h) { this.ovCv.width = w; this.ovCv.height = h; } this.ov.setTransform(od, 0, 0, od, 0, 0); }
   resize() {
     const r = this.cv.getBoundingClientRect(); this.cw = r.width; this.ch = r.height;
     this.gl.setSize(this.cw, this.ch, false); this.camera.aspect = this.cw / this.ch; this.camera.updateProjectionMatrix();
-    const od = Math.min(window.devicePixelRatio || 1, 2); this.vOff = -1; this.ovCv.width = Math.round(this.cw * od); this.ovCv.height = Math.round(this.ch * od); this.ov.setTransform(od, 0, 0, od, 0, 0);
+    this.vOff = -1; this.sizeOverlay();
     const cs = getComputedStyle(this.insetEl);
     this.ins = { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
   }

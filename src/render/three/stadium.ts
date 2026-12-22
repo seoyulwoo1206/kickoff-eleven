@@ -38,20 +38,24 @@ function buildLines() {
 }
 /** 잔디 바닥. 깎은 띠는 셰이더에서 그린다 — 잎이 누운 방향에 따라 보는 쪽에서 밝기가 달라지므로(중계 카메라에선 세로 띠가 또렷, 골 뒤에선 가로 띠가, 반대편에선 밝기가 뒤집힌다) 텍스처에 구워 두면 가짜처럼 보인다.
     바람: 큰 얼룩이 천천히 흘러가며 밝기가 ±3% 바뀌고 잎 결이 2~3cm 눕는다 (uTime). 비스듬히 볼수록 조금 밝고 누렇다(잎 옆면이 빛을 받는다) */
-function buildPitch(wind: { value: number }) {
+/** 1222-E: 화면을 덮는 바닥(잔디·트랙·바깥 바닥)의 재질. 갤럭시 탭(Mali-G72)에서 재 보니 삼각형 2개짜리 잔디 한 장이 선수 전체보다 무거웠다(픽셀마다 PBR 계산 + 잔디 식) —
+    '고'가 아니면 램버트(거칠기 0.95~1이라 반사광은 거의 없다; 빠지는 옅은 반사광만큼은 `emissive`로 맞춘다), '저'는 잔디 식도 줄인다(바람·둘째 결 없음: 텍스처 읽기 4 → 2번) */
+const PITCH_LIFT: [number, number, number] = [0.0104, 0.0104, 0.0052]; // 탭에서 '고'와 같은 화면을 찍어 평균색을 맞춘 값
+const floorMat = (q: Quality, o: { map?: THREE.Texture; color?: number; roughness: number }, lift: [number, number, number]) => q === 'high' ? new THREE.MeshStandardMaterial({ ...o, metalness: 0 }) : new THREE.MeshLambertMaterial({ ...(o.map ? { map: o.map } : {}), color: o.color ?? 0xffffff, emissive: new THREE.Color(lift[0], lift[1], lift[2]) });
+function buildPitch(wind: { value: number }, q: Quality) {
   const gt = grassTexture(), det = grassDetail();
   const geo = new THREE.PlaneGeometry(gt.TW, gt.TH); geo.rotateX(-Math.PI / 2); geo.translate(CX, 0, CY);
-  const mat = new THREE.MeshStandardMaterial({ map: gt.tex, roughness: 0.95, metalness: 0 });
+  const mat = floorMat(q, { map: gt.tex, roughness: 0.95 }, PITCH_LIFT), lite = q === 'low';
   mat.onBeforeCompile = sh => {
     sh.uniforms.detailMap = { value: det }; sh.uniforms.detailRep = { value: new THREE.Vector2(gt.TW / 0.9, gt.TH / 0.9) }; sh.uniforms.uTime = wind;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n varying vec3 vWPos;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vWPos = (modelMatrix * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('uniform vec3 diffuse;', 'uniform vec3 diffuse; uniform sampler2D detailMap; uniform vec2 detailRep; uniform float uTime; varying vec3 vWPos;').replace('#include <map_fragment>', `#include <map_fragment>
       vec2 gp = vWPos.xz; vec3 gV = normalize(cameraPosition - vWPos);
-      float w1 = sin(gp.x * 0.21 + gp.y * 0.13 + uTime * 0.9), w2 = sin(gp.x * 0.07 - gp.y * 0.17 - uTime * 0.55 + 1.7);
+      ${lite ? `float wnd = 0.0; vec3 dA = texture2D(detailMap, vMapUv * detailRep).rgb, dB = vec3(0.42);` : `float w1 = sin(gp.x * 0.21 + gp.y * 0.13 + uTime * 0.9), w2 = sin(gp.x * 0.07 - gp.y * 0.17 - uTime * 0.55 + 1.7);
       float gust = texture2D(detailMap, gp * 0.011 + vec2(uTime * 0.011, uTime * 0.006)).g - 0.5;
       float wnd = w1 * w2 * 0.8 + gust * 2.2;
       vec2 duv = vMapUv * detailRep + vec2(wnd * 0.022, w1 * 0.012);
-      vec3 dA = texture2D(detailMap, duv).rgb, dB = texture2D(detailMap, vMapUv * detailRep * 0.113 + 0.37).rgb;
+      vec3 dA = texture2D(detailMap, duv).rgb, dB = texture2D(detailMap, vMapUv * detailRep * 0.113 + 0.37).rgb;`}
       float inX = step(0.0, gp.x) * step(gp.x, ${W.toFixed(1)}), inY = step(0.0, gp.y) * step(gp.y, ${H.toFixed(1)});
       float mX = (smoothstep(-0.1, 0.1, sin(gp.x * ${(Math.PI / (W / 18)).toFixed(5)})) - 0.5) * 2.0, mY = (smoothstep(-0.1, 0.1, sin(gp.y * ${(Math.PI / (H / 12)).toFixed(5)})) - 0.5) * 2.0;
       float band = mX * (0.3 + 0.7 * clamp(gV.z * 1.7, -1.0, 1.0)) * 0.105 * inY + mY * (0.25 + 0.6 * clamp(gV.x * 1.7, -1.0, 1.0)) * 0.05 * inX;
@@ -60,13 +64,13 @@ function buildPitch(wind: { value: number }) {
   };
   const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; return m;
 }
-function buildGround() { // 잔디 바깥 바닥 (트랙·콘크리트)
+function buildGround(q: Quality) { // 잔디 바깥 바닥 (트랙·콘크리트)
   const geo = new THREE.PlaneGeometry(W + 110, H + 110); geo.rotateX(-Math.PI / 2); geo.translate(CX, -0.02, CY);
-  return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x3a3d44, roughness: 1 }));
+  return new THREE.Mesh(geo, floorMat(q, { color: 0x3a3d44, roughness: 1 }, [0, 0, 0]));
 }
-function buildTrack() {
+function buildTrack(q: Quality) {
   const geo = new THREE.PlaneGeometry(W + GAP * 2, H + GAP * 2); geo.rotateX(-Math.PI / 2); geo.translate(CX, -0.01, CY);
-  return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x2c4f2d, roughness: 1 }));
+  return new THREE.Mesh(geo, floorMat(q, { color: 0x2c4f2d, roughness: 1 }, [0, 0, 0]));
 }
 function buildBoards(): { group: THREE.Group; near: THREE.Object3D[] } {
   const g = new THREE.Group(), hgt = 1.0, near: THREE.Object3D[] = [];
@@ -263,7 +267,7 @@ function buildSky() {
 export function buildStadium(q: Quality): Stadium {
   const group = new THREE.Group(), wind = { value: 0 };
   const boards = buildBoards();
-  group.add(buildGround(), buildTrack(), buildPitch(wind), buildLines(), boards.group, buildFloodlights(), buildSky());
+  group.add(buildGround(q), buildTrack(q), buildPitch(wind, q), buildLines(), boards.group, buildFloodlights(), buildSky());
   const goals = buildGoals(); group.add(goals.group);
   const stands = buildStands(q); group.add(stands.group);
   return { group, nets: goals.nets, crowd: stands.crowd, crowdBase: stands.crowdBase, near: [...stands.near, ...boards.near], bodies: stands.bodies, stands: stands.stands, paintCrowd: stands.paintCrowd, wind };
