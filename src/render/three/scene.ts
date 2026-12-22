@@ -37,7 +37,7 @@ export class ThreeRenderer implements IRenderer {
   private ball: THREE.Mesh; private ballShadow: THREE.Mesh; private rings: THREE.Mesh[] = [];
   private puffs: Puff[] = []; private puffTex: THREE.Texture; private blobTex: THREE.Texture;
   private ov: CanvasRenderingContext2D; private view = 1.35; private lead = 0; private wide = 0; private spB = 0; private lastPhase = ''; private camPos = new THREE.Vector3(); private camLook = new THREE.Vector3(CX, 0, CY);
-  private tmpV = new THREE.Vector3(); private shk = { x: 0, y: 0 }; private crowdT = 0;
+  private tmpV = new THREE.Vector3(); private shk = { x: 0, y: 0 };
   // 골 리플레이: 최근 4초를 링버퍼에 담아두고 골 1.3초 뒤부터 0.55배속으로 보여준다
   private celeCam = false; // 세리머니 클로즈업 중
   private elev = 0.5; // 중계 카메라가 내려다보는 각 (rad) — `setElev`, opts.camH
@@ -251,25 +251,20 @@ export class ThreeRenderer implements IRenderer {
   private updatePuffs(dt: number) {
     for (const q of this.puffs) { if (!q.sp.visible) continue; q.t += dt; if (q.t >= q.life) { q.sp.visible = false; continue; } const f = q.t / q.life; q.sp.position.x += q.vx * dt; q.sp.position.z += q.vz * dt; q.vx *= 1 - 4 * dt; q.vz *= 1 - 4 * dt; const s = 0.4 + f * 1.1; q.sp.scale.set(s, s * 0.7, 1); (q.sp.material as THREE.SpriteMaterial).opacity = (1 - f) * 0.6; }
   }
+  /** 관중 들썩임: 골이면 세기를 올리고(아니면 서서히 내림) 시간을 넘긴다 — 뛰는 모양은 관중 셰이더(`stadium.ts` `hop`)가 만든다 */
   private updateCrowd(sim: Sim | null, dt: number) {
-    const goal = !!sim && sim.M.phase === 'goal';
-    if (!goal && this.crowdT <= 0) return;
-    this.crowdT = goal ? this.crowdT + dt : 0;
-    const mtx = new THREE.Matrix4(), t = this.crowdT;
-    this.stadium.crowd.forEach((inst, si) => {
-      const base = this.stadium.crowdBase[si], n = inst.count, step = this.quality === 'high' ? 1 : 1;
-      for (let i = 0; i < n; i += step) { const j = goal ? Math.max(0, Math.sin(t * 9 + i * 0.37)) * 0.35 : 0; mtx.makeTranslation(base[i * 3], base[i * 3 + 1] + j, base[i * 3 + 2]); inst.setMatrixAt(i, mtx); }
-      inst.instanceMatrix.needsUpdate = true;
-    });
+    const goal = !!sim && sim.M.phase === 'goal', c = this.stadium.cheer;
+    c.value += ((goal ? 1 : 0) - c.value) * Math.min(1, dt * (goal ? 6 : 2.2)); if (c.value < 0.003) c.value = 0;
+    this.stadium.crowdT.value = (this.stadium.crowdT.value + dt) % 600;
   }
   render(sim: Sim | null, dtR: number, perf: number, paused: boolean) {
     this.fps += (1 / Math.max(1e-3, dtR) - this.fps) * 0.05;
     if (sim) this.syncModels(sim); else if (this.modelSim) { for (const m of this.models.values()) this.scene.remove(m.root); this.models.clear(); this.modelSim = null; }
     this.updateCamera(sim, dtR, perf);
     { const hide = !this.replay && !this.celeCam && (this.mode === 'tv' || this.mode === 'top' || this.mode === 'intro'); for (const o of this.stadium.near) o.visible = !hide; } // 입장 카메라도 가까운 쪽 관중석 자리(지붕 높이)에 있다 // 중계 카메라는 가까운 쪽 관중석 자리까지 내려가므로 그 관중석을 그리지 않는다
-    { // 관중: 카메라에서 먼 면(60m 밖, 다시 가까워지는 건 50m)은 그림, 가까운 면은 메시 — 먼 메시 관중은 픽셀이 튄다
+    { // 관중: 카메라에서 먼 면(44m 밖, 다시 가까워지는 건 36m)은 그림, 가까운 면은 메시 — 먼 메시 관중은 픽셀이 튄다
       const cp = this.camera.position;
-      for (const sd of this.stadium.stands) { const dx = cp.x - sd.cx, dz = cp.z - sd.cz, c = Math.cos(sd.rot), s = Math.sin(sd.rot), xl = dx * c - dz * s, zl = dx * s + dz * c, dist = Math.hypot(Math.max(0, Math.abs(xl) - sd.L / 2), zl, Math.max(0, cp.y - 14)); sd.far = sd.far ? dist > 50 : dist > 60; for (const o of sd.inst) o.visible = !sd.far; for (const o of sd.imp) o.visible = sd.far; }
+      for (const sd of this.stadium.stands) { const dx = cp.x - sd.cx, dz = cp.z - sd.cz, c = Math.cos(sd.rot), s = Math.sin(sd.rot), xl = dx * c - dz * s, zl = dx * s + dz * c, dist = Math.hypot(Math.max(0, Math.abs(xl) - sd.L / 2), zl, Math.max(0, cp.y - 14)); sd.far = sd.only || (sd.far ? dist > 36 : dist > 44); /* 1222-F: 그림 관중이 줄별 띠가 되어 가까이서도 볼 만하다 — 메시는 36m 안에서만(전 50m) */ for (const o of sd.inst) o.visible = !sd.far; for (const o of sd.imp) o.visible = sd.far; }
     }
     if (!paused) { this.updatePuffs(dtR); updateNets(this.stadium.nets, dtR); this.updateCrowd(sim, dtR); this.stadium.wind.value = perf % 3600; }
     if (sim) {

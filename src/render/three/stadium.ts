@@ -5,9 +5,9 @@ import { W, H, CX, CY, GH, GZ } from '../../sim/consts';
 import { grassTexture, grassDetail, netTexture, adTexture, ADS, skyTexture, seatTexture } from './textures';
 import type { Quality } from '../types';
 
-export interface StandLod { cx: number; cz: number; rot: number; L: number; inst: THREE.Object3D[]; imp: THREE.Object3D[]; far: boolean; }
+export interface StandLod { cx: number; cz: number; rot: number; L: number; inst: THREE.Object3D[]; imp: THREE.Object3D[]; far: boolean; /** 메시 관중 없이 그림만('저') */ only: boolean; }
 export interface Net { mesh: THREE.Mesh; base: Float32Array; side: number; shake: number; }
-export interface Stadium { group: THREE.Group; nets: Net[]; crowd: THREE.InstancedMesh[]; crowdBase: Float32Array[]; near: THREE.Object3D[]; bodies: { inst: THREE.InstancedMesh; kind: Uint8Array }[]; /** 면별 관중: 가까우면 메시(inst), 멀면 그림(imp) — scene이 카메라 거리로 고른다 */ stands: StandLod[]; /** 먼 관중 그림을 두 팀 색으로 다시 칠한다 */ paintCrowd: (c0: string, c1: string) => void; /** 잔디 바람 시간(초) — scene이 매 프레임 넣는다 */ wind: { value: number }; } // near: 카메라 쪽(큰 y) 관중석 — 중계 카메라에선 숨긴다
+export interface Stadium { group: THREE.Group; nets: Net[]; /** 관중 들썩임 세기(0~1)·시간(초) — 셰이더가 읽는다, scene이 매 프레임 넣는다 */ cheer: { value: number }; crowdT: { value: number }; near: THREE.Object3D[]; bodies: { inst: THREE.InstancedMesh; kind: Uint8Array }[]; /** 면별 관중: 가까우면 메시(inst), 멀면 그림(imp) — scene이 카메라 거리로 고른다 */ stands: StandLod[]; /** 먼 관중 그림을 두 팀 색으로 다시 칠한다 */ paintCrowd: (c0: string, c1: string) => void; /** 잔디 바람 시간(초) — scene이 매 프레임 넣는다 */ wind: { value: number }; } // near: 카메라 쪽(큰 y) 관중석 — 중계 카메라에선 숨긴다
 
 const rnd = Math.random;
 const LINE = 0.12;
@@ -141,46 +141,85 @@ interface Tier { d0: number; y0: number; rows: number; sd: number; sh: number; d
 const TIERS: Tier[] = [{ d0: 0, y0: 1.3, rows: 20, sd: 0.9, sh: 0.48, dens: 0.9 }, { d0: 19.4, y0: 13.4, rows: 14, sd: 0.86, sh: 0.62, dens: 0.72 }];
 const D_BACK = 32.5, Y_ROOF_BACK = 27, D_ROOF_FRONT = 5, Y_ROOF_FRONT = 24.6;
 export const CROWD_NEUTRAL = [0xe9e9e6, 0xc9ccd2, 0x8d939c, 0x2a2e36, 0x1f3a66, 0x5a6b7d, 0xb8a58a, 0x3f4a3d, 0x6d2f2f, 0xd9d2c2];
+const CARD_LIT = 1.22; // 그림 관중의 밝기(메시 관중과 맞춘 값)
 const SKINS = [0xf1cfae, 0xe2b48e, 0xc9966b, 0xa87850, 0x7a5236, 0x54382a], LIT = 1.55; // LIT: 관중은 조명탑 불빛을 받은 것처럼 밝게 (인스턴스 색은 선형 값이라 1을 넘어도 된다)
-/** 먼 관중석용 관중 그림: 좌석 32칸 × 16줄을 그린 캔버스 한 장을 층 경사면에 반복해 붙인다 (밉맵·비등방 필터).
-    사람을 메시로 그리면 중계 카메라에선 한 명이 4픽셀이라 카메라가 조금만 움직여도 관중석 픽셀의 10~15%가 튀었다(화면이 치직거림). 그림은 0.5% */
-const IMP_COLS = 32, IMP_ROWS = 16;
-function crowdImpostor(dens: number, seed: number) {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 1024; const g = c.getContext('2d')!, cw = c.width / IMP_COLS, ch = c.height / IMP_ROWS;
+/** 먼 관중석용 관중 그림(1222-F에 다시 만듦 — 사용자: '관중도 좀 더 입체적으로'). 전엔 좌석 32칸 × 16줄을 그린 그림 한 장을 층 경사면에 눕혀 붙여, 가까이서 보면 색종이처럼 납작했다.
+    지금은 줄마다 세운 띠(`CARD_H` 높이, 좌석 줄에 서 있다)에 앞에서 본 사람들(몸통·어깨·팔·머리·머리카락, 위에서 빛을 받은 음영)을 그린다 — 줄끼리 서로 가리고 빈자리로 뒤 좌석이 보여 깊이가 생긴다.
+    사람을 메시로 그리면 중계 카메라에선 한 명이 4픽셀이라 관중석 픽셀의 10~15%가 튀었다(화면이 치직거림) — 띠도 밉맵·비등방 필터를 거친 그림이고 위쪽은 투명 여백이라 가장자리가 튀지 않는다.
+    그림 한 장 = 띠 `STRIPS`개 × 사람 `IMP_COLS`명(칸 64×128px), 띠는 뒤에서 앞으로 그려 알파로 섞는다(카메라는 늘 경기장 쪽에 있다) */
+const IMP_COLS = 32, STRIPS = 8, CELL_W = 64, CELL_H = 128, CARD_H = 1.0, SEG = 4;
+const HAIRS = ['#2a2320', '#1b1b1d', '#4a3626', '#6b4a2c', '#8a6b45', '#9b9a97', '#c9b27c'];
+function crowdCards(dens: number, seed: number) {
+  const c = document.createElement('canvas'); c.width = IMP_COLS * CELL_W; c.height = STRIPS * CELL_H; const g = c.getContext('2d')!;
   let sd = seed; const r = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
-  const cells: { on: boolean; kind: number; skin: number; dx: number; hg: number; lt: number }[] = [];
-  for (let i = 0; i < IMP_COLS * IMP_ROWS; i++) { const k = r(); cells.push({ on: r() < dens, kind: k < 0.3 ? 0 : k < 0.52 ? 1 : 2 + Math.floor(r() * CROWD_NEUTRAL.length), skin: Math.floor(r() * SKINS.length), dx: (r() - 0.5) * 4, hg: 0.9 + r() * 0.28, lt: (r() - 0.5) * 0.14 }); }
-  const css = (hex: number, lt = 0) => { const col = new THREE.Color(hex).offsetHSL(0, 0, lt); return '#' + col.getHexString(); };
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = 16;
+  const cells: { on: boolean; kind: number; skin: number; hair: number; dx: number; hg: number; lt: number; hat: boolean; scarf: boolean; lean: number }[] = [];
+  for (let i = 0; i < IMP_COLS * STRIPS; i++) { const k = r(); cells.push({ on: r() < dens, kind: k < 0.3 ? 0 : k < 0.52 ? 1 : 2 + Math.floor(r() * CROWD_NEUTRAL.length), skin: Math.floor(r() * SKINS.length), hair: Math.floor(r() * HAIRS.length), dx: (r() - 0.5) * 7, hg: 0.9 + r() * 0.26, lt: (r() - 0.5) * 0.14, hat: r() < 0.12, scarf: r() < 0.16, lean: (r() - 0.5) * 5 }); }
+  const css = (hex: number, lt = 0) => '#' + new THREE.Color(hex).offsetHSL(0, 0, lt).getHexString();
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = 8;
   const paint = (c0: string, c1: string) => {
     const team = [new THREE.Color(c0).getHex(), new THREE.Color(c1).getHex()];
-    for (let row = 0; row < IMP_ROWS; row++) { // 캔버스 위쪽이 뒷줄
-      const y0 = c.height - (row + 1) * ch; g.fillStyle = row % 2 ? '#1c3152' : '#223b61'; g.fillRect(0, y0, c.width, ch); g.fillStyle = '#4b515a'; g.fillRect(0, y0 + ch * 0.86, c.width, ch * 0.14); // 좌석 등받이 줄 + 디딤판
-      for (let col = 0; col < IMP_COLS; col++) {
-        const q = cells[row * IMP_COLS + col]; if (!q.on) continue; const x = col * cw + cw / 2 + q.dx, bh = ch * 0.5 * q.hg, by = y0 + ch * 0.92;
-        g.fillStyle = css(q.kind < 2 ? team[q.kind] : CROWD_NEUTRAL[(q.kind + col) % CROWD_NEUTRAL.length], q.lt); g.beginPath(); g.roundRect(x - cw * 0.37, by - bh, cw * 0.74, bh, cw * 0.2); g.fill();
-        g.fillStyle = css(SKINS[q.skin]); g.beginPath(); g.arc(x, by - bh - cw * 0.14, cw * 0.21, 0, Math.PI * 2); g.fill();
-        g.fillStyle = '#2a2320'; g.beginPath(); g.arc(x, by - bh - cw * 0.14, cw * 0.21, Math.PI * 1.08, Math.PI * 1.92); g.fill(); // 정수리 머리카락
-      }
+    g.clearRect(0, 0, c.width, c.height);
+    for (let st = 0; st < STRIPS; st++) for (let col = 0; col < IMP_COLS; col++) {
+      const q = cells[st * IMP_COLS + col]; if (!q.on) continue;
+      const x = col * CELL_W + CELL_W / 2 + q.dx, by = (st + 1) * CELL_H, k = q.hg, shirt = q.kind < 2 ? team[q.kind] : CROWD_NEUTRAL[(q.kind + col) % CROWD_NEUTRAL.length];
+      const top = by - 66 * k, hy = by - 88 * k, hx = x + q.lean; // 어깨 높이·머리 가운데
+      // 무릎(어두운 바지) — 앞줄 사람 머리 뒤로 조금 보인다
+      g.fillStyle = css(shirt, -0.3); g.beginPath(); g.roundRect(x - 21, by - 13, 42, 13, 4); g.fill();
+      // 몸통: 어깨가 넓은 사다리꼴, 위는 밝고 아래는 어둡게
+      const tg = g.createLinearGradient(0, top, 0, by); tg.addColorStop(0, css(shirt, q.lt + 0.09)); tg.addColorStop(0.45, css(shirt, q.lt)); tg.addColorStop(1, css(shirt, q.lt - 0.2));
+      g.fillStyle = tg; g.beginPath(); g.moveTo(x - 25, top + 9); g.quadraticCurveTo(x - 25, top, x - 14, top - 1); g.lineTo(x + 14, top - 1); g.quadraticCurveTo(x + 25, top, x + 25, top + 9); g.lineTo(x + 20, by - 4); g.lineTo(x - 20, by - 4); g.closePath(); g.fill();
+      // 옆구리 그늘(둥근 몸)·가슴 한가운데 밝은 띠
+      const sg = g.createLinearGradient(x - 25, 0, x + 25, 0); sg.addColorStop(0, 'rgba(0,0,0,.34)'); sg.addColorStop(0.28, 'rgba(0,0,0,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,.07)'); sg.addColorStop(0.72, 'rgba(0,0,0,0)'); sg.addColorStop(1, 'rgba(0,0,0,.34)');
+      g.globalCompositeOperation = 'source-atop'; g.fillStyle = sg; g.fillRect(x - 25, top - 1, 50, by - 4 - top + 1); g.globalCompositeOperation = 'source-over'; // 이미 그린 곳(몸통)에만
+      // 팔: 어깨에서 무릎 위로
+      g.lineCap = 'round'; g.lineWidth = 9.5; g.strokeStyle = css(shirt, q.lt - 0.1);
+      for (const sgn of [-1, 1]) { g.beginPath(); g.moveTo(x + sgn * 22, top + 9); g.quadraticCurveTo(x + sgn * 25, by - 34 * k, x + sgn * 14, by - 15); g.stroke(); }
+      g.fillStyle = css(SKINS[q.skin], -0.04); for (const sgn of [-1, 1]) { g.beginPath(); g.arc(x + sgn * 12, by - 14, 4.6, 0, Math.PI * 2); g.fill(); }
+      if (q.scarf && q.kind < 2) { g.fillStyle = 'rgba(245,245,240,.92)'; g.beginPath(); g.roundRect(x - 13, top - 1, 26, 8, 3); g.fill(); g.fillRect(x + 5, top + 5, 6, 22); } // 목도리
+      // 목·턱 밑 그늘
+      g.fillStyle = css(SKINS[q.skin], -0.1); g.fillRect(hx - 5.5, hy + 9, 11, 13);
+      g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(hx, top + 3, 11, 4.5, 0, 0, Math.PI * 2); g.fill();
+      // 머리: 위 왼쪽이 밝은 공
+      const hg2 = g.createRadialGradient(hx - 5, hy - 6, 2, hx, hy, 17); hg2.addColorStop(0, css(SKINS[q.skin], 0.1)); hg2.addColorStop(0.65, css(SKINS[q.skin])); hg2.addColorStop(1, css(SKINS[q.skin], -0.2));
+      g.fillStyle = hg2; g.beginPath(); g.ellipse(hx, hy, 13.5, 15.5, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = 'rgba(30,20,16,.75)'; g.fillRect(hx - 6.5, hy - 1, 3, 2.6); g.fillRect(hx + 3.5, hy - 1, 3, 2.6); // 눈
+      // 머리카락(또는 모자)
+      g.fillStyle = q.hat ? css(q.kind < 2 ? team[q.kind] : 0x3a3f47, -0.05) : HAIRS[q.hair];
+      g.beginPath(); g.ellipse(hx, hy - 3, 14.2, 14.5, 0, Math.PI * 1.02, Math.PI * 1.98); g.quadraticCurveTo(hx, hy - (q.hat ? 9 : 5.5), hx - 14.2, hy - 3.8); g.fill();
+      if (q.hat) { g.fillRect(hx - 15, hy - 6.5, 30, 3.2); }
     }
     tex.needsUpdate = true;
   };
   paint('#b33', '#36c'); return { tex, paint };
 }
+/** 가까운 관중 한 명(메시): 앉은 몸통(어깨가 넓다) + 무릎 위에 얹은 두 팔 + 앞으로 나온 무릎(어두운 바지) / 머리(정수리·뒤통수는 머리카락). 정점 색은 인스턴스 색(옷·피부)에 곱하는 배율 */
+function fanGeo() {
+  const tint = (ge: THREE.BufferGeometry, v: number) => { const n = ge.attributes.position.count, a = new Float32Array(n * 3).fill(v); ge.setAttribute('color', new THREE.BufferAttribute(a, 3)); return ge; };
+  const torso = new THREE.CylinderGeometry(0.2, 0.155, 0.46, 6, 1, false); torso.scale(1, 1, 0.62); torso.translate(0, 0.29, 0); tint(torso, 1); { const tp = torso.attributes.position, tc = torso.attributes.color; for (let k = 0; k < tp.count; k++) if (tp.getY(k) < 0.2) tc.setXYZ(k, 0.72, 0.72, 0.72); } // 아래쪽은 그늘
+  const parts: THREE.BufferGeometry[] = [torso];
+  for (const sgn of [-1, 1]) { const arm = new THREE.CylinderGeometry(0.047, 0.04, 0.35, 4, 1, true); arm.rotateX(-0.63); arm.rotateZ(sgn * 0.2); arm.translate(sgn * 0.205, 0.335, 0.1); parts.push(tint(arm, 0.86)); }
+  const lap = new THREE.BoxGeometry(0.36, 0.13, 0.36); lap.translate(0, 0.115, 0.2); parts.push(tint(lap, 0.3));
+  const body = mergeGeometries(parts)!;
+  const head = new THREE.SphereGeometry(0.12, 6, 3); head.translate(0, 0.67, 0);
+  { const p = head.attributes.position, c = new Float32Array(p.count * 3); for (let k = 0; k < p.count; k++) { const v = p.getY(k) > 0.71 || (p.getY(k) > 0.66 && p.getZ(k) < -0.02) ? 0.2 : 1; c[k * 3] = c[k * 3 + 1] = c[k * 3 + 2] = v; } head.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
+  return { body, head };
+}
 function buildStands(q: Quality) {
-  const g = new THREE.Group(), crowd: THREE.InstancedMesh[] = [], crowdBase: Float32Array[] = [], near: THREE.Object3D[] = [], bodies: { inst: THREE.InstancedMesh; kind: Uint8Array }[] = [];
+  const g = new THREE.Group(), near: THREE.Object3D[] = [], bodies: { inst: THREE.InstancedMesh; kind: Uint8Array }[] = [];
   const concrete = new THREE.MeshLambertMaterial({ color: 0x666c76 }), dark = new THREE.MeshLambertMaterial({ color: 0x2c313a, side: THREE.DoubleSide });
   const seatTex = seatTexture(), seatMat = new THREE.MeshLambertMaterial({ map: seatTex, color: 0x29456f }), seatMat2 = new THREE.MeshLambertMaterial({ map: seatTex, color: 0x223a5e });
   const aisleMat = new THREE.MeshLambertMaterial({ color: 0x8b9099 }), railMat = new THREE.MeshLambertMaterial({ color: 0xd9dde3 });
   const roofMat = new THREE.MeshLambertMaterial({ color: 0xaab2bf, emissive: 0x1c2128, side: THREE.DoubleSide }), edgeMat = new THREE.MeshLambertMaterial({ color: 0xeef1f5, emissive: 0x30343a, side: THREE.DoubleSide });
   const ribbonMats = ADS.map(ad => { const t = adTexture(ad); return new THREE.MeshBasicMaterial({ map: t }); });
-  // 관중 한 명: 앉은 상체(어깨가 넓은 여섯 각 기둥) + 머리(정수리는 어둡게 = 머리카락)
-  const body = new THREE.CylinderGeometry(0.21, 0.16, 0.5, 5, 1, false); body.scale(1, 1, 0.64); body.translate(0, 0.27, 0);
-  const head = new THREE.SphereGeometry(0.12, 5, 3); head.translate(0, 0.67, 0);
-  { const p = head.attributes.position, c = new Float32Array(p.count * 3); for (let k = 0; k < p.count; k++) { const v = p.getY(k) > 0.71 || (p.getY(k) > 0.66 && p.getZ(k) < -0.02) ? 0.2 : 1; c[k * 3] = c[k * 3 + 1] = c[k * 3 + 2] = v; } head.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
-  const bodyMat = new THREE.MeshLambertMaterial({ color: 0xffffff }), headMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
-  const density = q === 'high' ? 1 : q === 'mid' ? 0.55 : 0.26;
-  const imps = TIERS.map((T, ti) => crowdImpostor(density * T.dens, 77 + ti * 131)), impMats = imps.map(m => new THREE.MeshLambertMaterial({ map: m.tex, color: new THREE.Color(1.0, 1.0, 1.0) })), stands: StandLod[] = [];
+  const { body, head } = fanGeo(), cheer = { value: 0 }, crowdT = { value: 0 };
+  /* 들썩임(골): 전엔 scene이 인스턴스 행렬을 매 프레임 다시 썼다(사람마다 키·돌린 각이 지워졌다) — 정점 셰이더에서 사람 자리로 위상을 만들어 뛴다 */
+  const hop = (m: THREE.Material, card: boolean) => { m.onBeforeCompile = sh => { sh.uniforms.uCheer = cheer; sh.uniforms.uCT = crowdT;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n uniform float uCheer, uCT;' + (card ? ' attribute float aPh;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (card
+      ? ' transformed.y += max(0.0, sin(uCT * 9.0 + aPh * 6.2832)) * 0.3 * uCheer * step(0.22, fract(aPh * 7.31));'
+      : ' #ifdef USE_INSTANCING\n float cPh = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453); transformed.y += max(0.0, sin(uCT * 9.0 + cPh * 6.2832)) * 0.33 * uCheer * step(0.22, fract(cPh * 7.31));\n #endif')); }; return m; };
+  const bodyMat = hop(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }), false), headMat = hop(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }), false);
+  const only = q === 'low', density = q === 'high' ? 1 : q === 'mid' ? 0.66 : 0.8; // '저'는 메시 관중을 만들지 않는다(그림만) — 그래서 자리를 더 채워도 값이 같다
+  const cards = crowdCards(density * 0.84, 77), cardMat = hop(new THREE.MeshLambertMaterial({ map: cards.tex, transparent: true, depthWrite: false, color: new THREE.Color(CARD_LIT, CARD_LIT, CARD_LIT) }), true), stands: StandLod[] = [];
   const sides: { L: number; cx: number; cz: number; rot: number }[] = [
     { L: W + GAP * 2, cx: CX, cz: -GAP, rot: 0 }, // 먼 쪽 (카메라 반대편)
     { L: W + GAP * 2, cx: CX, cz: H + GAP, rot: Math.PI },
@@ -190,10 +229,10 @@ function buildStands(q: Quality) {
   sides.forEach((sd, si) => {
     const L = sd.L, holder = new THREE.Group(); holder.position.set(sd.cx, 0, sd.cz); holder.rotation.y = sd.rot;
     const steps = new Quads(), seats = new Quads(), seats2 = new Quads(), aisles = new Quads(), caps = new Quads(), roof = new Quads(), edge = new Quads(), rail = new Quads(), ribbon = new Quads();
-    const isAisle = (x: number) => Math.abs(((x + 600) % 15) - 7.5) > 6.85; // 15m마다 폭 1.3m 통로
+    const isAisle = (x: number) => Math.abs(((x + 607.5) % 15) - 7.5) > 6.85; // 15m마다 폭 1.3m 통로 — 통로 띠(x ≡ 7.5)와 같은 자리(1222-F: 전엔 7.5m 어긋나 사람들이 통로 띠 밑에 앉고 엉뚱한 줄이 비어 있었다)
     // 앞 벽
     steps.strip(L, 0, 0, 0, TIERS[0].y0); rail.strip(L, 0.05, TIERS[0].y0, 0.05, TIERS[0].y0 + 0.5);
-    const people: number[] = [], impMeshes: THREE.Object3D[] = [];
+    const people: number[] = [], impMeshes: THREE.Object3D[] = [], rows: { x0: number; x1: number; y: number; z: number; u0: number; st: number; ph: number }[][] = [];
     TIERS.forEach((T, ti) => {
       for (let r = 0; r < T.rows; r++) {
         const d = T.d0 + r * T.sd, y = T.y0 + r * T.sh;
@@ -201,14 +240,15 @@ function buildStands(q: Quality) {
         (r % 2 ^ ti ? seats : seats2).strip(L, d + T.sd * 0.93, y + 0.04, d + T.sd * 0.93, y + 0.44, SEAT, 0.5); // 좌석 등받이 줄 (줄마다 두 색이 번갈아)
         for (const sg of [-1, 1]) { const x0 = sg * (L / 2 + d), x1 = sg * (L / 2 + d + T.sd); caps.quad([x0, 0, -d], [x1, 0, -d - T.sd], [x1, y, -d - T.sd], [x0, y, -d]); } // 모서리 단면 (옆 면이 가려질 때 속이 비어 보이지 않게)
         const half = L / 2 + d - 0.9, n = Math.floor(half * 2 / SEAT);
-        for (let c = 0; c < n; c++) { const x = -half + (c + 0.5) * SEAT; if (isAisle(x) || rnd() > density * T.dens) continue; people.push(x + (rnd() - 0.5) * 0.12, y + 0.02, -(d + T.sd * 0.5), 0.9 + rnd() * 0.28); }
+        if (!only) for (let c = 0; c < n; c++) { const x = -half + (c + 0.5) * SEAT; if (isAisle(x) || rnd() > density * T.dens) continue; people.push(x + (rnd() - 0.5) * 0.12, y + 0.02, -(d + T.sd * 0.5), 0.9 + rnd() * 0.28); }
+        { // 이 줄의 그림 띠: 통로에서 끊고 좌석 SEG칸씩 나눈다(조각마다 따로 들썩인다)
+          const row: typeof rows[number] = [], off = Math.floor(rnd() * IMP_COLS), st = Math.floor(rnd() * STRIPS);
+          for (let c = 0; c < n;) { if (isAisle(-half + (c + 0.5) * SEAT)) { c++; continue; } let e = c; while (e + 1 < n && e + 1 - c < SEG && !isAisle(-half + (e + 1.5) * SEAT)) e++;
+            row.push({ x0: -half + c * SEAT, x1: -half + (e + 1) * SEAT, y: y + 0.02, z: -(d + T.sd * 0.5), u0: (c + off) / IMP_COLS, st, ph: rnd() }); c = e + 1; }
+          rows.push(row);
+        }
       }
       const dE = T.d0 + T.rows * T.sd, yE = T.y0 + T.rows * T.sh;
-      { // 먼 관중 그림: 층 경사면 위 0.2m에 얹은 사다리꼴 — 통로 띠(0.3m)는 그 위로 보인다 (uv는 위치의 1차식이라 늘어나지 않는다)
-        const a = L / 2 + T.d0 - 0.9, b = L / 2 + dE - 0.9, up = IMP_COLS * SEAT, iq = new Quads(), vv = T.rows / IMP_ROWS;
-        iq.pos.push(-a, T.y0 + 0.2, -T.d0, a, T.y0 + 0.2, -T.d0, b, yE + 0.2, -dE, -b, yE + 0.2, -dE); iq.uv.push(-a / up, 0, a / up, 0, b / up, vv, -b / up, vv); iq.idx.push(0, 1, 2, 0, 2, 3);
-        const im = new THREE.Mesh(iq.build(), impMats[ti]); im.visible = false; impMeshes.push(im);
-      }
       for (let x = -Math.floor(L / 2 / 15) * 15 - 7.5; x < L / 2 + T.d0; x += 15) { if (Math.abs(x) > L / 2 + T.d0 - 2) continue; aisles.quad([x - 0.6, T.y0 + 0.3, -T.d0], [x + 0.6, T.y0 + 0.3, -T.d0], [x + 0.6, yE + 0.3, -dE], [x - 0.6, yE + 0.3, -dE]); } // 통로 (계단 위에 얹은 경사 띠)
       if (ti === 0) { // 1층 뒤 통로와 2층 앞 벽(위쪽은 광고 띠)
         const U = TIERS[1]; steps.strip(L, dE, yE, U.d0, yE); steps.strip(L, U.d0, yE, U.d0, U.y0 - 1.25); ribbon.strip(L, U.d0 - 0.02, U.y0 - 1.25, U.d0 - 0.02, U.y0, 22); rail.strip(L, U.d0 + 0.05, U.y0, U.d0 + 0.05, U.y0 + 0.45);
@@ -220,11 +260,21 @@ function buildStands(q: Quality) {
     for (let x = -Math.floor(L / 2 / 15) * 15; x <= L / 2; x += 15) edge.quad([x - 0.25, Y_ROOF_FRONT - 0.5, -D_ROOF_FRONT], [x + 0.25, Y_ROOF_FRONT - 0.5, -D_ROOF_FRONT], [x + 0.25, Y_ROOF_BACK - 0.6, -D_BACK], [x - 0.25, Y_ROOF_BACK - 0.6, -D_BACK]); // 지붕 들보
     const add = (qd: Quads, m: THREE.Material) => { if (qd.idx.length) holder.add(new THREE.Mesh(qd.build(), m)); };
     add(steps, concrete); add(seats, seatMat); add(seats2, seatMat2); add(aisles, aisleMat); add(caps, dark); add(roof, roofMat); add(edge, edgeMat); add(rail, railMat); add(ribbon, ribbonMats[si % ribbonMats.length]);
+    { // 그림 관중: 뒷줄부터(알파로 섞으므로 뒤에서 앞으로)
+      const pos: number[] = [], uv: number[] = [], nor: number[] = [], ph: number[] = [], idx: number[] = [];
+      for (let ri = rows.length - 1; ri >= 0; ri--) for (const s of rows[ri]) {
+        const b = pos.length / 3, v0 = 1 - (s.st + 1) / STRIPS, v1 = 1 - s.st / STRIPS, u1 = s.u0 + (s.x1 - s.x0) / (IMP_COLS * SEAT);
+        pos.push(s.x0, s.y, s.z, s.x1, s.y, s.z, s.x1, s.y + CARD_H, s.z, s.x0, s.y + CARD_H, s.z); uv.push(s.u0, v0, u1, v0, u1, v1, s.u0, v1);
+        for (let k = 0; k < 4; k++) { nor.push(0, 0.78, 0.63); ph.push(s.ph); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+      }
+      const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cg.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); cg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); cg.setAttribute('aPh', new THREE.Float32BufferAttribute(ph, 1)); cg.setIndex(idx);
+      const cm = new THREE.Mesh(cg, cardMat); cm.visible = only; cm.renderOrder = 2; impMeshes.push(cm);
+    }
     // 관중
     const n = people.length / 4, bi = new THREE.InstancedMesh(body, bodyMat, Math.max(1, n)), hi = new THREE.InstancedMesh(head, headMat, Math.max(1, n));
-    const mtx = new THREE.Matrix4(), col = new THREE.Color(), base = new Float32Array(n * 3), kind = new Uint8Array(n), qt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(), ps = new THREE.Vector3();
+    const mtx = new THREE.Matrix4(), col = new THREE.Color(), kind = new Uint8Array(n), qt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(), ps = new THREE.Vector3();
     for (let k = 0; k < n; k++) {
-      const x = people[k * 4], y = people[k * 4 + 1], z = people[k * 4 + 2], hgt = people[k * 4 + 3]; base[k * 3] = x; base[k * 3 + 1] = y; base[k * 3 + 2] = z;
+      const x = people[k * 4], y = people[k * 4 + 1], z = people[k * 4 + 2], hgt = people[k * 4 + 3];
       qt.setFromAxisAngle(up, (rnd() - 0.5) * 0.5); sc.set(1, hgt, 1); ps.set(x, y, z); mtx.compose(ps, qt, sc); bi.setMatrixAt(k, mtx); hi.setMatrixAt(k, mtx);
       const r = rnd(); kind[k] = r < 0.3 ? 0 : r < 0.52 ? 1 : 2 + Math.floor(rnd() * CROWD_NEUTRAL.length); // 0·1 = 두 팀 색(경기마다 다시 칠한다), 그 밖은 평상복
       col.setHex(CROWD_NEUTRAL[(kind[k] + k) % CROWD_NEUTRAL.length]).offsetHSL(0, 0, (rnd() - 0.5) * 0.12).multiplyScalar(LIT); bi.setColorAt(k, col);
@@ -232,12 +282,12 @@ function buildStands(q: Quality) {
     }
     bi.count = hi.count = n; bi.instanceMatrix.needsUpdate = hi.instanceMatrix.needsUpdate = true; if (bi.instanceColor) bi.instanceColor.needsUpdate = true; if (hi.instanceColor) hi.instanceColor.needsUpdate = true;
     bi.computeBoundingSphere(); hi.computeBoundingSphere(); // 화면 밖 면의 관중은 그리지 않는다
-    holder.add(bi, hi); crowd.push(bi, hi); crowdBase.push(base, base); bodies.push({ inst: bi, kind });
-    for (const im of impMeshes) holder.add(im); stands.push({ cx: sd.cx, cz: sd.cz, rot: sd.rot, L, inst: [bi, hi], imp: impMeshes, far: false });
+    if (only) bi.visible = hi.visible = false; holder.add(bi, hi); bodies.push({ inst: bi, kind });
+    for (const im of impMeshes) holder.add(im); stands.push({ cx: sd.cx, cz: sd.cz, rot: sd.rot, L, inst: [bi, hi], imp: impMeshes, far: only, only });
     if (sd.cz > H) near.push(holder); // 카메라 쪽 관중석
     g.add(holder);
   });
-  return { group: g, crowd, crowdBase, near, bodies, stands, paintCrowd: (c0: string, c1: string) => { for (const m of imps) m.paint(c0, c1); } };
+  return { group: g, cheer, crowdT, near, bodies, stands, paintCrowd: (c0: string, c1: string) => cards.paint(c0, c1) };
 }
 /** 관중 옷 색: 두 팀 유니폼 색을 섞어 다시 칠한다 (경기 시작 때) */
 export function tintCrowd(st: Stadium, c0: string, c1: string) {
@@ -270,7 +320,7 @@ export function buildStadium(q: Quality): Stadium {
   group.add(buildGround(q), buildTrack(q), buildPitch(wind, q), buildLines(), boards.group, buildFloodlights(), buildSky());
   const goals = buildGoals(); group.add(goals.group);
   const stands = buildStands(q); group.add(stands.group);
-  return { group, nets: goals.nets, crowd: stands.crowd, crowdBase: stands.crowdBase, near: [...stands.near, ...boards.near], bodies: stands.bodies, stands: stands.stands, paintCrowd: stands.paintCrowd, wind };
+  return { group, nets: goals.nets, cheer: stands.cheer, crowdT: stands.crowdT, near: [...stands.near, ...boards.near], bodies: stands.bodies, stands: stands.stands, paintCrowd: stands.paintCrowd, wind };
 }
 /** 그물 흔들림: 골 직후 뒤 그물이 출렁인다 */
 export function updateNets(nets: Net[], dt: number) {
