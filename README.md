@@ -104,3 +104,9 @@ python tools/voice-gen.py [--only KOR,cas]  # 음성 생성 + public/voice/ 묶�
 4. Actions 탭에서 "Deploy to GitHub Pages"가 끝나면 주소가 열린다. 이후엔 `git push`만 하면 다시 배포된다.
 
 모든 경로가 상대 경로(`vite.config.ts`의 `base: './'`)라 저장소 이름이 무엇이든 그대로 동작합니다. 서비스 워커 캐시 이름은 배포 때 커밋 해시로 바뀌어 옛 캐시가 지워집니다.
+
+## 에셋 출처
+
+- 선수 몸(`public/chars/ch42.*`): Adobe Mixamo 캐릭터를 게임용 묶음으로 바꾼 것. Mixamo 캐릭터는 게임에 넣어 쓸 수 있고, 원본 파일을 따로 나눠 주는 것은 허용되지 않는다 — 이 파일을 게임 밖에서 에셋으로 다시 배포하지 말 것.
+- 선수 머리(`public/chars/h_t12.*`): Tripo AI(tripo3d.ai)로 만든 가상 인물. 실제 인물의 사진으로 만든 것이 아니다.
+- 선수 이름·능력치는 공개 자료를 참고한 추정값이고, 실제 리그·구단·선수의 공식 라이선스는 없다.
