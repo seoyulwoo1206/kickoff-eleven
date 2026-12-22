@@ -288,7 +288,9 @@ AIM.of = t => (NET.role ? (t === LOCAL() ? INP[0] : null) : INP[t] ?? null);
 installTouch(INP[0], () => { if (!isTouch) { isTouch = true; document.body.classList.add('touch'); if (state === 'play' || state === 'paused') $('touch').hidden = false; } }, () => ({ stickSprint: opts.stickSprint, attack: touchAttack(), relabel: relabelTouch }));
 if (isTouch) document.body.classList.add('touch');
 /* 67차: 사실적인 선수 몸(`chars.ts`) — 주소에 ?chars·#chars가 있거나 localStorage `ko11chars`가 있을 때. 묶음(`public/chars/`)이 없으면 예전 모델 그대로 */
-if (import.meta.env.DEV /* 개발 서버(npm run dev)에선 늘 시도 — 묶음이 있으면 바로 보인다 */ || /[?&#]chars\b/.test(location.search + location.hash) || (() => { try { return !!localStorage.getItem('ko11chars'); } catch { return false; } })()) void import('./render/three/chars').then(m => m.loadChars());
+const charsLoad = () => void import('./render/three/chars').then(m => { m.CHARS.off = opts.chars === 'off'; if (!m.CHARS.ready && opts.chars === 'on') return m.loadChars(); });
+if (opts.chars === 'on' || /[?&#]chars\b/.test(location.search + location.hash)) { if (/[?&#]chars\b/.test(location.search + location.hash)) opts.chars = 'on'; charsLoad(); } /* 67차: 옵션 '선수 모델'(PC는 기본 사실적·폰은 기본) — 묶음(`public/chars/`)을 못 받으면 예전 모델 그대로 */
+bindSeg('segChars', opts.chars, v => { opts.chars = v as typeof opts.chars; saveOpts(); charsLoad(); });
 /* 마우스 포인터: 경기 중 키를 누르면 숨기고 마우스를 움직이면 다시 보인다 (64차 — 녹화 화면 한가운데에 포인터가 계속 떠 있었다) */
 addEventListener('keydown', () => { if (state === 'play') document.body.classList.add('nocur'); });
 addEventListener('mousemove', () => document.body.classList.remove('nocur'));

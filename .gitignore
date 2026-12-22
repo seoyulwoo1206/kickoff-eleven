@@ -6,5 +6,10 @@ dev/
 # 67차 시제품: Mixamo에서 떼어 낸 머리 묶음 — 쓸지(공개 저장소에 올릴지) 정하기 전까지 커밋하지 않는다
 public/heads/
 
-# 67차: Mixamo 캐릭터에서 만든 선수 몸 묶음 — 위와 같은 이유
-public/chars/
+# 67차: 선수 몸·머리 묶음 — 배포에 쓰는 것(몸 ch42 + 틀 머리 t11 + 목록)만 넣고 나머지(시험용 머리 23개)는 넣지 않는다
+public/chars/*
+!public/chars/index.json
+!public/chars/ch42.bin
+!public/chars/ch42_skin.jpg
+!public/chars/h_t11.bin
+!public/chars/h_t11_face.jpg
