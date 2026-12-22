@@ -20,7 +20,7 @@ export const ONE: { head: string | null } = { head: 't12' };
     hair = 그 머리카락이 맡는 머리 모양(`looks.ts`: 1 짧게 깎음 · 2 짧은 머리 · 3 앞을 세운 머리 · 4 긴 머리 · 5 곱슬 · 6 묶은 머리 · 7 땋은 머리 — 삭발 0은 머리카락을 빼면 된다). 표에 없는 머리는 기본값 */
 /** tr = 그 얼굴이 원래 가진 생김새 [얼굴형 0 길쭉·1 보통·2 둥근·3 각진, 눈썹, 눈, 코, 입술 (0 작게·1 보통·2 크게)] — 선수의 사진 참고 값과 가까운 얼굴을 고르고 모자란 만큼만 변형한다.
     fr·sd = 그 머리카락이 앞머리를 내렸나·옆을 짧게 쳤나 */
-interface HeadMeta { face: number; tone: number; asia?: number; hair?: number[]; tr?: number[]; fr?: number; sd?: number; /** 이 선수(영문 이름) 전용 얼굴 — 그 선수의 특징을 글로 적어 만든 가상 인물. 다른 선수에겐 안 쓰고 변형도 안 한다 */ who?: string; }
+interface HeadMeta { face: number; tone: number; asia?: number; hair?: number[]; tr?: number[]; fr?: number; sd?: number; /** 이 선수(영문 이름) 전용 얼굴 — 그 선수의 특징을 글로 적어 만든 가상 인물. 다른 선수에겐 안 쓰고 변형도 안 한다 */ who?: string; /** 입꼬리가 올라간 채 만들어진 얼굴: 그만큼(cm) 내린다 */ smile?: number; }
 const DEF_META: HeadMeta = { face: 0.5, tone: 1, hair: [2] };
 const META: Record<string, HeadMeta> = {
   ch01: { face: 0.5, tone: 1, tr: [3, 1, 1, 1, 1] }, ch02: { face: 0, tone: 1, hair: [6] }, ch08: { face: 0.9, tone: 2, hair: [1, 5], tr: [1, 2, 1, 1, 1], fr: 0, sd: 1 }, ch12: { face: 1, tone: 5, hair: [1], tr: [2, 1, 1, 2, 2], fr: 0, sd: 1 },
@@ -33,7 +33,7 @@ Object.assign(META, { t01: { face: 0, tone: 1, asia: 1, tr: [0, 2, 0, 1, 1] } /*
   /* 가상 인물 사진(Tripo의 그림 생성) → 3D: 훨씬 실제 사람 같다 */
   t03: { face: 2.4, tone: 1, asia: 1, tr: [1, 1, 0, 1, 1] }, t08: { face: 2.4, tone: 0, asia: 1, tr: [0, 0, 0, 0, 0] }, t09: { face: 2.4, tone: 1, asia: 1, tr: [3, 1, 1, 1, 1] }, t10: { face: 2.4, tone: 2, asia: 1, tr: [2, 0, 0, 2, 2] },
   /* 선수 전용: 그 선수의 널리 알려진 특징(나이대·얼굴형·눈매·코·입술)을 글로 적어 만든 가상 인물 — 실제 사진은 쓰지 않는다 */
-  t11: { face: 1, tone: 1, tr: [1, 1, 1, 1, 1] }, t12: { face: 1, tone: 1, tr: [1, 1, 1, 1, 1] } /* 틀(`ONE`) — 생김새 기준값은 전부 보통. t11 = 가상 한국인(첫 틀), t12 = 어느 지역 사람으로도 보이는 평균 얼굴 */, t04: { face: 1, tone: 1, asia: 1, who: 'Son Heung-min' }, t05: { face: 1, tone: 1, asia: 1, who: 'Lee Kang-in' }, t06: { face: 1, tone: 1, asia: 1, who: 'Kim Min-jae' }, t07: { face: 1, tone: 1, asia: 1, who: 'Hwang Hee-chan' } } as Record<string, HeadMeta>);
+  t11: { face: 1, tone: 1, tr: [1, 1, 1, 1, 1] }, t12: { face: 1, tone: 1, tr: [1, 1, 1, 1, 1], smile: 0.32 } /* 틀(`ONE`) — 생김새 기준값은 전부 보통. t11 = 가상 한국인(첫 틀), t12 = 어느 지역 사람으로도 보이는 평균 얼굴 */, t04: { face: 1, tone: 1, asia: 1, who: 'Son Heung-min' }, t05: { face: 1, tone: 1, asia: 1, who: 'Lee Kang-in' }, t06: { face: 1, tone: 1, asia: 1, who: 'Kim Min-jae' }, t07: { face: 1, tone: 1, asia: 1, who: 'Hwang Hee-chan' } } as Record<string, HeadMeta>);
 /** 얼굴 변형·그리기가 쓰는 자리(입 3.9 · 코끝 7.6 · 눈 11.5 · 눈썹 13.4, 턱 끝 −2.3 · 정수리 22)는 기성 얼굴 기준 — 표지가 다른 얼굴은 그 높이를 기성 높이로 옮겨서 본다(구간마다 직선) */
 const CANON = [-2.3, 3.9, 7.6, 11.5, 13.4, 22];
 function canonY(h: HeadAsset): ((y: number) => number) | null { if (!h.lm) return null; const a = [-2.3, ...h.lm, 22]; return y => { if (y <= a[0]) return y; for (let i = 1; i < a.length; i++) if (y < a[i] || i === a.length - 1) return CANON[i - 1] + (y - a[i - 1]) / (a[i] - a[i - 1]) * (CANON[i] - CANON[i - 1]); return y; }; }
@@ -141,7 +141,7 @@ function flatGeo(a: BodyAsset, k: string, cols: string[]): THREE.BufferGeometry 
 /** 얼굴 개성(67차): 같은 머리 묶음이라도 선수마다 다르게 보이게 얼굴 뼈대를 조금씩 바꾼다. 값은 사진 참고 표(`looks.ts`의 얼굴형·코·입술·눈썹)에서, 없으면 씨앗에서 */
 export interface Feat { seed: number; face?: number; brow?: number; eyes?: number; nose?: number; lips?: number; /** 앞머리 1 = 이마로 내려옴 · 옆머리 1 = 짧게 침 (머리카락 고르기) */ fringe?: number; sides?: number; /** 눈 색: 0 짙은 갈색(그림 그대로) · 1 밝은 갈색 · 2 푸른·회색 */ eyeColor?: number; /** 수염(looks.ts): 0 없음 · 1 까칠 · 2 턱수염(메시) · 3 콧수염+턱 · 4 콧수염 — 1·3·4는 얼굴 그림에 그린다 */ beard?: number; }
 /** 변형 값(−1 … +1 안팎): 턱 폭·아래 얼굴 길이·볼·턱 끝·코 크기·코 폭·입술·눈썹뼈 */
-interface Morph { jaw: number; len: number; cheek: number; chin: number; nose: number; noseW: number; lips: number; brow: number; /** 눈 크기(+ 크고 둥글게 · − 가늘게)·눈꼬리(+ 올라감) */ eye: number; slant: number; }
+interface Morph { jaw: number; len: number; cheek: number; chin: number; nose: number; noseW: number; lips: number; brow: number; /** 눈 크기(+ 크고 둥글게 · − 가늘게)·눈꼬리(+ 올라감) */ eye: number; slant: number; /** 입꼬리 내리기(cm) — 웃는 표정으로 구워진 틀을 무표정 쪽으로(`META.smile`) */ smile?: number; }
 const FT = { jaw: [-0.7, 0, 0.5, 1], len: [0.9, 0, -0.8, 0.1], cheek: [-0.5, 0, 0.9, 0.25], chin: [0.2, 0, -0.3, 0.7] };
 /** base = 고른 얼굴이 원래 가진 생김새(`META.tr`) — 사진 참고 값과의 차이만큼만 바꾸고, 모르는 값은 씨앗으로 조금씩 흩는다 */
 function morphOf(f: Feat, base?: number[], amt = 1): Morph {
@@ -165,7 +165,8 @@ function morphGeo(src: THREE.BufferGeometry, key: string, hp: THREE.Vector3, M: 
     const dyLen = -M.len * 1.25 * ss(7.5, -1.5, y) * ss(-3, 3, z); // 아래 얼굴 길이(턱이 내려가거나 올라옴)
     const dzChin = M.chin * 0.5 * gs(y - 0.1, 1.5) * gs(x, 2.7) * ss(8, 11, z) + M.brow * 0.28 * gs(y - 13.4, 0.9) * gs(Math.max(0, ax - 2.4), 2.6) * ss(9.5, 12.5, z); // 턱 끝·눈썹뼈
     const we = gs(ax - 3.2, 1.7) * gs(y - 11.5, 1.0) * ss(9, 11, z), ey = ((y - 11.5) * M.eye * 0.3 + (ax - 3.2) * M.slant * 0.09) * we, ex = Math.sign(x) * (ax - 3.2) * M.eye * 0.1 * we; // 눈: 그림이 메시에 붙어 있어 눈 둘레를 위아래로 늘리면 커지고, 바깥쪽을 올리면 눈꼬리가 올라간다
-    x += nx + dxJaw + ex; y = y0 + ny + ly + dyLen + ey; z += nz + lz + dzChin;
+    const sm = M.smile ? -M.smile * gs(ax - 2.8, 1.0) * gs(y - 4.5, 1.2) * ss(9, 11, z) : 0; // 입꼬리·그 위 볼살을 살짝 내린다
+    x += nx + dxJaw + ex; y = y0 + ny + ly + dyLen + ey + sm; z += nz + lz + dzChin - Math.abs(sm) * 0.35;
     o[i] = x + hp.x; o[i + 1] = y + hp.y; o[i + 2] = z + hp.z;
   }
   g = new THREE.BufferGeometry(); for (const nm of Object.keys(src.attributes)) if (nm !== 'position') g.setAttribute(nm, src.attributes[nm]); g.setAttribute('position', new THREE.BufferAttribute(o, 3)); g.setIndex(src.index); g.boundingSphere = src.boundingSphere;
@@ -278,7 +279,7 @@ export class CharRig {
   private src: (THREE.Object3D | null)[]; private ref: THREE.Quaternion[]; private mq: THREE.Quaternion[]; private par: number[]; private restL: THREE.Quaternion[];
   private hipsI: number; private sG: number; private legK: number;
   constructor(pk: CharPick, look: CharLook, s: SrcBones) {
-    const dbg = !!DBG.list, a = pk.body, h = pk.head, MO = look.feat && !h.meta.who ? morphOf(look.feat, h.meta.tr, ONE.head ? 0.85 : h.big ? 0.5 : 1) : null, own = DBG.styles ? STYLES[DBG.styles[(DBG.si = (DBG.si ?? 0) + 1) % DBG.styles.length]] ?? null : OWN.hair ? hairFor(look.hairOn ? look.hairStyle ?? 0 : 0, look.feat ?? { seed: 1 }, look.tone ?? 1, !!look.nat && ASIA.has(look.nat), look.nameEn) : null, hh = own ? null : look.hairOn || dbg ? pk.hair : null, bh = look.beardOn || dbg ? pk.beard : null;
+    const dbg = !!DBG.list, a = pk.body, h = pk.head, MO = look.feat && !h.meta.who ? { ...morphOf(look.feat, h.meta.tr, ONE.head ? 0.85 : h.big ? 0.5 : 1), smile: h.meta.smile ?? 0 } : null, own = DBG.styles ? STYLES[DBG.styles[(DBG.si = (DBG.si ?? 0) + 1) % DBG.styles.length]] ?? null : OWN.hair ? hairFor(look.hairOn ? look.hairStyle ?? 0 : 0, look.feat ?? { seed: 1 }, look.tone ?? 1, !!look.nat && ASIA.has(look.nat), look.nameEn) : null, hh = own ? null : look.hairOn || dbg ? pk.hair : null, bh = look.beardOn || dbg ? pk.beard : null;
     this.headKey = h.name;
     const bones = this.bones = makeBones(a.bones), sk = new THREE.Skeleton(bones, a.inv);
     this.sG = look.stand / a.height; this.legK = (a.hipY * this.sG) / look.hipY;

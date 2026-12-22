@@ -214,7 +214,7 @@ const mats = new Map<string, THREE.Material>();
 export function hairMat(kind: number, hex: string): THREE.Material {
   const key = kind + hex; let m = mats.get(key); if (m) return m;
   const c = new THREE.Color(hex), map = texOf(kind), k = 2.4, col = new THREE.Color(Math.min(1, c.r * k + 0.012), Math.min(1, c.g * k + 0.011), Math.min(1, c.b * k + 0.01)); /* 검은 머리도 완전히 검지는 않게 */
-  const mm = new THREE.MeshLambertMaterial({ map, color: col, emissive: col.clone().multiplyScalar(0.12), emissiveMap: map, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide });
+  const mm = new THREE.MeshLambertMaterial({ map, color: col, emissive: col.clone().multiplyScalar(0.12), emissiveMap: map, vertexColors: true, alphaTest: 0.5, alphaToCoverage: true /* 가장자리를 계단 대신 다중 표본 덮개로 — 머리카락 경계가 딱딱하게 끊겨 보였다 */, side: THREE.DoubleSide });
   mm.onBeforeCompile = sh => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 hairT;\nvarying vec3 vHairT;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHairT = ( modelViewMatrix * vec4( hairT, 0.0 ) ).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vHairT;').replace('#include <envmap_fragment>', `

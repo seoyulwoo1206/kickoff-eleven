@@ -55,6 +55,8 @@ export class PlayerModel {
   private blob: THREE.Mesh;
   /** 이 모델을 만든 선수(교체되면 달라진다 → scene이 다시 만든다) */
   key: string;
+  /** 아직 안 만든 사실적인 몸(있으면 `scene.ts`가 부른다) */ rigJob: (() => void) | null = null; private shadowOn = true;
+  /** 켜 두면 새 모델이 몸 만들기를 미룬다(경기 시작 때 22명) */ static defer = false;
   // 움직임 상태: 가속·회전 속도(기울기), 서 있음↔달리기 섞기, 자세가 바뀔 때 0.1초쯤 섞어 넘기기
   private L = { t: -1, sp: 0, dir: 0, acc: 0, turn: 0, a: 0, cr: 0, look: 0, mode: -1, mix: 1, dur: 0.12, run: 0, ph: 0, kcd: 0, k0: 0, drb: 0, tl: 0 };
   /** 달리기 주기의 위상(rad) — 공을 발에 붙인 드리블의 터치 박자를 `scene.ts`가 여기에 맞춘다 */
@@ -113,7 +115,9 @@ export class PlayerModel {
     this.skin.castShadow = true; this.skin.frustumCulled = false; // 누운 자세(다이빙·슬라이딩)는 선 자세의 경계 밖으로 나간다 — 22명뿐이라 늘 그린다
     this.root.add(this.skin); this.root.updateMatrixWorld(true);
     this.skin.bind(new THREE.Skeleton([this.hips, this.torso, this.head, this.thigh[0], this.thigh[1], this.shin[0], this.shin[1], this.foot[0], this.foot[1], this.arm[0], this.arm[1], this.fore[0], this.fore[1]])); // 순서 = `body.ts` `BONE`
-    if (ch) { const ms = this.skin.material as THREE.Material[]; this.rig = new CharRig(ch, { skin, hair: p.hair, hairOn: style !== 0, hairStyle: style, tone: p.tone ?? 1, nat, nameEn: p.def?.nameEn, beardOn: true, feat: { seed: p.look >>> 0, face: ov?.face, brow: ov?.brow, eyes: ov?.eyes, nose: ov?.nose, lips: ov?.lips, fringe: ov?.fringe, sides: ov?.sides, eyeColor: ov?.eyeColor ?? ((p.tone ?? 1) <= 1 && !(nat && ['KOR', 'JPN', 'CHN', 'PRK'].includes(nat)) ? (() => { const e = lookBit(p.look, 41), blue = (p.tone ?? 1) === 0 ? 0.4 : 0.15; return e < blue ? 2 : e < blue + 0.15 ? 1 : 0; })() /* 표에 없는 밝은 피부 선수: 씨앗으로 푸른·밝은 갈색 눈을 섞는다 */ : 0), beard: ov ? ov.beard : (() => { const b = lookBit(p.look, 0); if (nat && ['KOR', 'JPN', 'CHN', 'PRK'].includes(nat)) return b < 0.88 ? 0 : 1; /* 표에 없는 동아시아 선수는 수염이 드물다 */ return b < 0.55 ? 0 : b < 0.78 ? 1 : b < 0.88 ? 2 : b < 0.95 ? 3 : 4; })() }, front: ms[1], back: ms[2], shorts, sock, boot, bulk: clamp(1 + ((p.attrs?.str ?? 62) - 64) * 0.0045 - (cm - 181) * 0.0025 + (gk ? 0.02 : 0) + ((ov?.build ?? 1) - 1) * 0.05, 0.9, 1.16) /* 체형: 힘이 셀수록 굵고, 같은 힘이면 키가 클수록 호리호리, 표(사진 참고)의 체형 0 마름·2 건장이면 ∓5% */, stand: STAND, hipY: HIP_Y }, { hips: this.hips, torso: this.torso, head: this.head, thigh: this.thigh, shin: this.shin, foot: this.foot, arm: this.arm, fore: this.fore }); this.root.add(this.rig.group); this.skin.visible = false; this.rig.setShadow(true); this.skin.castShadow = false; }
+    if (ch) { /* 67차: 몸·머리 만들기(얼굴 그림·머리카락·변형 — 한 명에 50~80ms)는 한꺼번에 하면 경기 시작 화면이 몇 초 멈춘다 — `PlayerModel.defer`면 일감으로 두었다가 `scene.ts`가 프레임마다 조금씩 돌린다(그동안 그 선수는 안 보인다) */
+      const mk = () => { const ms = this.skin.material as THREE.Material[]; this.rig = new CharRig(ch, { skin, hair: p.hair, hairOn: style !== 0, hairStyle: style, tone: p.tone ?? 1, nat, nameEn: p.def?.nameEn, beardOn: true, feat: { seed: p.look >>> 0, face: ov?.face, brow: ov?.brow, eyes: ov?.eyes, nose: ov?.nose, lips: ov?.lips, fringe: ov?.fringe, sides: ov?.sides, eyeColor: ov?.eyeColor ?? ((p.tone ?? 1) <= 1 && !(nat && ['KOR', 'JPN', 'CHN', 'PRK'].includes(nat)) ? (() => { const e = lookBit(p.look, 41), blue = (p.tone ?? 1) === 0 ? 0.4 : 0.15; return e < blue ? 2 : e < blue + 0.15 ? 1 : 0; })() /* 표에 없는 밝은 피부 선수: 씨앗으로 푸른·밝은 갈색 눈을 섞는다 */ : 0), beard: ov ? ov.beard : (() => { const b = lookBit(p.look, 0); if (nat && ['KOR', 'JPN', 'CHN', 'PRK'].includes(nat)) return b < 0.88 ? 0 : 1; /* 표에 없는 동아시아 선수는 수염이 드물다 */ return b < 0.55 ? 0 : b < 0.78 ? 1 : b < 0.88 ? 2 : b < 0.95 ? 3 : 4; })() }, front: ms[1], back: ms[2], shorts, sock, boot, bulk: clamp(1 + ((p.attrs?.str ?? 62) - 64) * 0.0045 - (cm - 181) * 0.0025 + (gk ? 0.02 : 0) + ((ov?.build ?? 1) - 1) * 0.05, 0.9, 1.16) /* 체형: 힘이 셀수록 굵고, 같은 힘이면 키가 클수록 호리호리, 표(사진 참고)의 체형 0 마름·2 건장이면 ∓5% */, stand: STAND, hipY: HIP_Y }, { hips: this.hips, torso: this.torso, head: this.head, thigh: this.thigh, shin: this.shin, foot: this.foot, arm: this.arm, fore: this.fore }); this.root.add(this.rig.group); this.rig.setShadow(this.shadowOn); this.rigJob = null; };
+      this.skin.visible = false; this.skin.castShadow = false; if (PlayerModel.defer) this.rigJob = mk; else mk(); }
     // 그림자 없는 품질용 둥근 그림자
     this.blob = new THREE.Mesh(geo('blob', () => { const g = new THREE.CircleGeometry(0.42, 12); g.rotateX(-Math.PI / 2); return g; }), mat('blob', () => new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, opacity: 0.35, depthWrite: false })));
     this.blob.position.y = 0.01; this.root.add(this.blob);
@@ -124,7 +128,7 @@ export class PlayerModel {
   setBlob(on: boolean) { this.blob.visible = on; }
   /** 화질에 맞춘 그림자: 저 = 바닥 얼룩(blob), 중 = 몸(한 덩어리 메시)·머리만 그림자를 드리움, 고 = 머리카락까지. 63차부터 몸이 한 메시라 팔·발을 따로 끌 수 없다(그리기 호출은 선수당 16~17 → 5) */
   lod(q: 'high' | 'mid' | 'low') {
-    this.blob.visible = q === 'low'; const full = q === 'high'; if (this.rig) this.rig.setShadow(q !== 'low');
+    this.blob.visible = q === 'low'; const full = q === 'high'; this.shadowOn = q !== 'low'; if (this.rig) this.rig.setShadow(q !== 'low');
     this.head.children.forEach((c, i) => { if (i > 0 && (c as THREE.Mesh).isMesh) c.castShadow = full; }); // 0번 = 머리, 그 뒤 = 머리카락(손에 든 물건은 뼈 밑)
   }
   /** 카메라 가까이에 있나(67차): 사실적인 몸의 전체 메시 ↔ 줄인 메시 */
