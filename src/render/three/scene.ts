@@ -165,7 +165,7 @@ export class ThreeRenderer implements IRenderer {
     }
   }
   private syncModels(sim: Sim) {
-    if (this.modelSim === sim) { let n = 0; const t0 = performance.now(); for (const m of this.models.values()) if (m.rigJob) { m.rigJob(); if (++n >= 3 || performance.now() - t0 > 9) break; } } /* 미뤄 둔 몸 만들기: 프레임마다 9ms 안에서(적어도 한 명) */
+    if (this.modelSim === sim) { let n = 0; const t0 = performance.now(); out: for (const m of this.models.values()) while (m.rigJob) { m.rigJob(); if (++n >= 12 || performance.now() - t0 > 9) break out; } } /* 미뤄 둔 몸 만들기(`rigSteps`의 토막): 한 명씩 끝까지, 프레임마다 9ms 안에서(적어도 토막 하나) */
     if (this.modelSim === sim && this.namesMode === opts.names) { // 교체로 선수가 바뀌었으면 그 모델만 다시 만든다 (전엔 나간 선수의 등번호·모습 그대로였다)
       for (const p of sim.players) { const m = this.models.get(p); if (m && m.key !== PlayerModel.keyOf(p)) { this.scene.remove(m.root); const n = new PlayerModel(p, sim.M.kit[p.t], this.blobTex, shirtName(p, opts.names), p.def?.nat ?? sim.M.teams[p.t].code); n.lod(this.quality); this.scene.add(n.root); this.models.set(p, n); } }
       return; }

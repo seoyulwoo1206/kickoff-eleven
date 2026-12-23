@@ -94,9 +94,11 @@ const rad = (m: Float32Array, th: number, ph: number) => { const fj = Math.max(0
 
 /** 방향 칸 지도의 크기와 (머리 뼈 기준 cm 자리 → 칸 번호) — `chars.ts`가 얼굴 그림에서 '머리가 그려진 자리' 지도를 같은 칸으로 만든다 */
 export const HAIR_BINS = NA * NP;
-/** 방향 칸 지도를 읽을 각(θ, φ) — 텍셀마다 한 번만 구해 두고 `hairRad`로 읽는다(선수마다 acos·atan2를 다시 하지 않게). 머리 가운데 2cm 안이면 null */
+/** 방향 칸 지도를 읽을 각(θ, φ) — 텍셀마다 한 번만 구해 `hairTap`으로 칸·몫까지 풀어 둔다(선수마다 acos·atan2를 다시 하지 않게). 머리 가운데 2cm 안이면 null */
 export function hairDir(x: number, yy: number, zz: number): [number, number] | null { const y = yy - CY, z = zz - CZ, r = Math.hypot(x, y, z); return r < 2 ? null : [Math.acos(Math.max(-1, Math.min(1, y / r))), Math.atan2(x, z)]; }
-export const hairRad = (m: Float32Array, th: number, ph: number) => rad(m, th, ph);
+/** `rad`의 겹선형 읽기를 미리 풀어 둔 것 — [윗줄 왼쪽 칸, 윗줄 오른쪽 칸, 세로 몫, 가로 몫], 아랫줄은 칸 번호 + `HAIR_NA`. 값 = (m[a](1−ti) + m[b]ti)(1−tj) + (m[a+NA](1−ti) + m[b+NA]ti)tj */
+export const HAIR_NA = NA;
+export function hairTap(th: number, ph: number): [number, number, number, number] { const fj = Math.max(0, Math.min(NP - 1.001, th / PI * NP - 0.5)), fi = ((ph / (2 * PI) + 0.5) * NA - 0.5 + NA) % NA, j0 = fj | 0, i0 = fi | 0; return [j0 * NA + i0, j0 * NA + (i0 + 1) % NA, fj - j0, fi - i0]; }
 export function hairBin(x: number, yy: number, zz: number): number { const y = yy - CY, z = zz - CZ, r = Math.hypot(x, y, z); if (r < 2) return -1; const j = Math.max(0, Math.min(NP - 1, Math.round(Math.acos(y / r) / PI * NP - 0.5))), i = (Math.round((Math.atan2(x, z) / (2 * PI) + 0.5) * NA - 0.5) + NA) % NA; return j * NA + i; }
 
 function build(sc: Float32Array, paint: Float32Array | null, st: HairStyle, seed: number, lo: boolean): THREE.BufferGeometry {
