@@ -13,6 +13,7 @@ import { openLineup, closeLineup } from './ui/lineup';
 import { newCup, loadCup, saveCup, userFixture, advanceAsync, clubPool, type Cup, type CupKey } from './cup';
 import { renderCup } from './ui/cup';
 import { loadKeys, renderKeys, installKeyCapture, keyOf } from './ui/keys';
+import { OB, obInit, obMenu, tutStart, tutStop, tutTick, hintTick, fbOpen, openMenuAll } from './ui/onboard';
 import { boo } from './audio';
 import { Renderer } from './render/canvas2d';
 import { ThreeRenderer } from './render/three/scene';
@@ -89,7 +90,8 @@ function endIntro() { introT = 0; hideIntro(); anthemStop(); R.setCamMode?.(camM
 function skipIntro() { if (introT > 0 && introT < INTRO_LEN - 0.5) { endIntro(); lastTs = 0; } }
 window.addEventListener('keydown', e => { if (introT > 0 && introT < INTRO_LEN - 0.5 && state === 'play') { skipIntro(); if (e.code !== 'Escape' && e.code !== 'KeyP') { e.stopImmediatePropagation(); e.preventDefault(); } } }, true);
 document.getElementById('intro')!.addEventListener('pointerdown', () => skipIntro());
-function startMatch(cfg?: StartCfg) {
+function startMatch(cfg?: StartCfg, tut = false) {
+  if (!tut) tutStop(); /* 69차: 연습 중에 다른 경기를 시작하면 연습은 끝 */
   // 온라인: 호스트가 설정(cfg)을 만들어 게스트에게 보내고, 양쪽이 같은 cfg로 경기를 구성한다
   if (opts.mode === 'net') {
     if (!NET.ready) { netStatus('상대가 들어온 뒤에 킥오프할 수 있어요.'); return; }
@@ -125,6 +127,13 @@ function startMatch(cfg?: StartCfg) {
   resetHud(); drain(sim); updateHud(sim, LOCAL()); crowdStart();
   if (introT > 0) { showIntro(sim, opts.names, cupMatch && cup ? (cup.kind === 'club' ? '클럽 컵' : '월드컵') : '친선 경기'); anthem(); } else { hideIntro(); anthemStop(0.1); } // 입장: 선발 라인업 + 음악
   saveOpts();
+}
+/** 60초 연습(69차, `ui/onboard.ts`): 쉬움 난이도의 AI 대전을 입장 없이 열고, 킥오프 절차 없이 내 선수가 공을 갖고 시작한다. 메뉴에서 고른 방식·난이도·시간은 건드리지 않는다 */
+function startTutorial() {
+  if (NET.ready) return; ensureAudio();
+  const m = opts.mode, df = opts.diff, ln = opts.len; opts.mode = 'ai'; opts.diff = 'easy'; opts.len = 480;
+  try { startMatch(undefined, true); } finally { opts.mode = m; opts.diff = df; opts.len = ln; saveOpts(); }
+  if (introT > 0) endIntro(); if (sim) tutStart(sim);
 }
 /** 시뮬이 내보낸 연출 이벤트를 처리하고, 호스트면 게스트에게도 보낸다 */
 function drain(s: Sim) {
@@ -190,7 +199,9 @@ function cmtXt(e: Extract<SimEvent, { k: 'xt' }>) {
 }
 function buzz(type: string) { if (!opts.vibrate || !isTouch || !navigator.vibrate) return; try { if (type === 'goal') navigator.vibrate([80, 40, 120]); else if (type === 'tackle') navigator.vibrate(25); else if (type === 'post') navigator.vibrate(45); } catch { /* */ } }
 function fullTime() {
-  if (!sim) return; sim.M.phase = 'full'; state = 'over'; $('touch').hidden = true;
+  if (!sim) return; if (OB.tut) { toMenu(); return; } /* 연습은 결과 화면 없이 메뉴로 */ sim.M.phase = 'full'; state = 'over'; $('touch').hidden = true;
+  { const M = sim.M, MODE: Record<string, string> = { ai: 'AI 대전', '2p': '2인 대전', net: '온라인', cup: '월드컵', ccup: '클럽 컵', pk: '승부차기' }; // 경기 뒤 한 줄 평가에 붙는 상황 한 줄 (복사해서 보내는 글 — 서버로 보내지 않는다)
+    fbOpen(`${$('build').textContent ?? ''} · ${isTouch ? '터치' : 'PC'} ${window.innerWidth}×${window.innerHeight} · ${MODE[opts.mode] ?? opts.mode}${opts.mode === 'ai' || isCup() ? ' ' + ({ easy: '쉬움', normal: '보통', hard: '어려움' } as Record<string, string>)[opts.diff] : ''} ${Math.round(opts.len / 60)}분 · ${M.teams[0].code} ${M.score[0]}:${M.score[1]} ${M.teams[1].code} · 슈팅 ${M.stats.shots[0]}:${M.stats.shots[1]}`); }
   if (NET.role === 'host') { netSend(makeSnap(sim, perf, R.cam.shake)); netSend({ t: 'ev', k: 'full' }); }
   if (NET.role !== 'guest') sfx('long');
   fillResult(sim, LOCAL(), NET.role === 'guest'); fillRatings(); fillXtResult();
@@ -208,7 +219,7 @@ function pauseGame(remote?: boolean) {
 }
 function resumeGame(remote?: boolean) { if (state !== 'paused') return; state = 'play'; $('pause').hidden = true; lastTs = 0; simLast = 0; if (remote !== true && NET.ready) netSend({ t: 'resume' }); }
 function toMenu(remote?: boolean) {
-  cmtStop();
+  cmtStop(); tutStop(); obMenu(); hintTick(false, true);
   if (remote !== true && NET.ready && state !== 'menu') netSend({ t: 'quit' });
   state = 'menu'; sim = null; $('skipHint').hidden = true; $('celeRow').hidden = true; $('cmdRow').hidden = true; $('cmdBtn').hidden = true; $('qtInfo').hidden = true; cmdKey = ''; cmdOpen = false; crowdStop(); XT.all = false; xtSync();
   $('pause').hidden = true; $('result').hidden = true; $('hud').hidden = true; $('pauseBtn').hidden = true; $('touch').hidden = true; $('menu').hidden = false; hideBanner(); renderMenu();
@@ -365,8 +376,8 @@ function fillRatings() {
 /* ---------- 메뉴 ---------- */
 initMenu({ onSelChange: () => { netSendLobby(); renderMenuTactics(); } });
 bindSeg('segMode', opts.mode, v => { if (opts.mode === 'net' && v !== 'net') { netClose(); netStatus(NET_IDLE_MSG); } opts.mode = v as typeof opts.mode; if (isCup()) cup = loadCup(cupKey()); renderMenu(); renderMenuTactics(); if (isCup()) openCup(); });
-bindSeg('segLen', opts.len, v => { opts.len = +v; netSendLobby(); });
-bindSeg('segDiff', opts.diff, v => { opts.diff = v as typeof opts.diff; });
+bindSeg('segLen', opts.len, v => { opts.len = +v; netSendLobby(); renderMenu(); });
+bindSeg('segDiff', opts.diff, v => { opts.diff = v as typeof opts.diff; renderMenu(); });
 bindSeg('segTempo', opts.tempo, v => { opts.tempo = v as typeof opts.tempo; saveOpts(); });
 bindSeg('segCursor', opts.cursor, v => { opts.cursor = v as typeof opts.cursor; saveOpts(); });
 bindSeg('segNames', opts.names, v => { opts.names = v as typeof opts.names; saveOpts(); });
@@ -399,7 +410,9 @@ bindSeg('segGfx', opts.gfx, v => { opts.gfx = v as typeof opts.gfx; R.setQuality
 $('camBtn').addEventListener('click', cycleCamera); $('viewBtn').addEventListener('click', cycleView); setView(opts.view, false); $('camHBtn').addEventListener('click', cycleCamH); setCamH(opts.camH, false);
 window.addEventListener('wheel', e => { if (state === 'play' && !e.ctrlKey && !(e.target as HTMLElement | null)?.closest?.('#xtPanel')) setView(opts.view + Math.sign(e.deltaY) * 0.1); }, { passive: true });
 bindSeg('segSnd', audio.on ? 'on' : 'off', v => { audio.on = v === 'on'; opts.sound = audio.on; });
-$('startBtn').addEventListener('click', () => { ensureAudio(); if (isCup()) { openCup(); return; } startMatch(); });
+for (const id of ['startBtn', 'startBtn2']) $(id).addEventListener('click', () => { ensureAudio(); if (isCup()) { openCup(); return; } startMatch(); }); /* 69차: 맨 위 '바로 시작'과 펼친 안의 '킥오프' */
+obInit({ startTut: startTutorial, quit: () => toMenu(), touch: () => isTouch, key: a => keyOf(a) });
+if (opts.mode !== 'ai') openMenuAll();
 $('pauseBtn').addEventListener('click', () => pauseGame());
 $('resumeBtn').addEventListener('click', () => resumeGame());
 $('restartBtn').addEventListener('click', () => startMatch());
@@ -560,8 +573,9 @@ function frame(ts: number) {
     if (NET.role === 'guest') netInterpNow();
     else if (NET.role !== 'host' && introT <= 0) runSteps(dt);
     if (sim) { CELE.team = sim.HU[LOCAL()] ? LOCAL() : -1; if (sim.M.phase !== 'goal') CELE.live = -1;
-      updateHud(sim, LOCAL()); halftimePanel(sim); gauges(sim); skipHint(sim); cmdRow(sim); cmtTick(state === 'play' && introT <= 0 && sim.M.phase !== 'full'); }
-  } else if (state === 'paused' && NET.role === 'guest' && sim) netInterpNow();
+      updateHud(sim, LOCAL()); halftimePanel(sim); gauges(sim); skipHint(sim); cmdRow(sim); cmtTick(state === 'play' && introT <= 0 && sim.M.phase !== 'full');
+      hintTick(introT <= 0 && sim.M.phase === 'live' && !!sim.HU[LOCAL()] && !XT.on, touchAttack()); if (OB.tut && introT <= 0) tutTick(sim, INP[0], dt); /* tutTick은 맨 끝에: 연습이 끝나면 여기서 메뉴로 가며 sim이 비워진다 */ }
+  } else { if (state !== 'play') hintTick(false, true); if (state === 'paused' && NET.role === 'guest' && sim) netInterpNow(); }
   netPing(perf);
   R.render(sim, dt, perf, state === 'paused');
   if (XT.on && sim && state !== 'menu' && xtFrame++ % 4 === 0) $('xtNow').textContent = renderPanel($('xtGraph') as HTMLCanvasElement, $('xtMap') as HTMLCanvasElement, sim.M.tick, [sim.M.teams[0].code, sim.M.teams[1].code], sim.ball);

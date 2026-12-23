@@ -351,3 +351,50 @@ body.xtd #qtInfo{left:calc(var(--stx,12px) + 10px);top:calc(var(--sty,10px) + 74
 @media (pointer:coarse) and (orientation:portrait){#intro{padding-top:calc(env(safe-area-inset-top,0px) + 96px)}}
 /* 64차: 경기 중 키보드를 쓰는 동안 마우스 포인터 숨김 (main.ts — 마우스를 움직이면 body.nocur가 빠진다) */
 body.nocur,body.nocur *{cursor:none!important}
+
+/* ---------- 69차: 처음 하는 사람용 안내 (ui/onboard.ts) ---------- */
+/* 메뉴 첫 화면: '바로 시작'이 가장 크고 나머지는 접는다 */
+.quick{display:grid;justify-items:start;gap:8px}
+.kick.big{font-size:30px;padding:20px 54px;border-radius:14px}
+.qline{margin:0;color:var(--muted);font-size:14px}
+.first{display:grid;gap:10px;padding:12px 14px;border:1px solid var(--amber);border-radius:10px;background:rgba(255,182,39,.08)}
+.first p{margin:0;line-height:1.5}
+details.menuall>summary{font-size:15px;padding:8px 0;color:var(--chalk)}
+.menuin{display:grid;gap:18px}
+@media (max-width:900px){.kick.big{width:100%;padding:18px 20px}}
+@media (max-height:520px){.kick.big{font-size:24px;padding:13px 20px}}
+/* 연습 안내 */
+#tut{position:fixed;left:50%;top:max(60px,calc(env(safe-area-inset-top,0px) + 60px));transform:translateX(-50%);z-index:7;display:grid;justify-items:center;gap:6px;padding:10px 16px;border-radius:12px;background:rgba(9,17,27,.84);border:1px solid var(--rule);width:max-content;max-width:min(92vw,600px);text-align:center;pointer-events:none}
+#tut button{pointer-events:auto}
+.tstep{display:flex;gap:6px;font-size:12px}
+.tstep i{font-style:normal;padding:2px 9px;border-radius:999px;border:1px solid var(--rule);color:var(--muted)}
+.tstep i.on{border-color:var(--amber);color:#ffe7a8;font-weight:700}
+.tstep i.ok{background:rgba(120,220,150,.18);color:#9fe3b4;border-color:transparent}
+.tmsg{font-size:19px;font-weight:700;line-height:1.3}
+.tsub{font-size:13px;color:var(--muted)}
+.tdone{font-size:22px;font-weight:900;color:#ffe7a8}
+body.tut #cmt,body.tut #xtBtn,body.tut #cmdBtn{display:none}
+.tut-hl{animation:tutpulse 1s ease-in-out infinite}
+@keyframes tutpulse{50%{box-shadow:0 0 0 7px rgba(255,182,39,.6)}}
+@media (max-height:520px){#tut{top:max(44px,calc(env(safe-area-inset-top,0px) + 44px));gap:3px;padding:6px 12px}.tmsg{font-size:15px}.tsub{font-size:11px}.tstep{font-size:10.5px}#tut .ghost.small{padding:3px 10px;font-size:11px}}
+/* 처음 세 경기의 키 안내 */
+#keyHint{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 12px);z-index:5;display:flex;gap:14px;padding:6px 14px;border-radius:999px;background:rgba(9,17,27,.84);border:1px solid rgba(238,243,234,.22);font-size:13px;color:#d3dde8;pointer-events:none;white-space:nowrap}
+#keyHint kbd{margin-right:5px}
+#keyHint b{color:var(--chalk);font-weight:700}
+@media (pointer:coarse){#keyHint{top:calc(env(safe-area-inset-top,0px) + 8px);font-size:10.5px;gap:9px;padding:3px 10px}}
+@media (pointer:coarse) and (orientation:portrait){#keyHint{top:calc(env(safe-area-inset-top,0px) + 92px);flex-wrap:wrap;justify-content:center;white-space:normal;max-width:92vw;border-radius:12px}}
+/* 경기 뒤 한 줄 평가 */
+.fb{display:grid;gap:12px}
+.fb .label small{font-weight:500;opacity:.75}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chipb{background:transparent;border:1px solid var(--rule);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--muted)}
+.chipb[aria-pressed="true"]{background:var(--chalk);color:var(--night);border-color:var(--chalk)}
+.fb textarea{width:100%;box-sizing:border-box;background:rgba(255,255,255,.04);border:1px solid var(--rule);border-radius:8px;padding:8px 10px;color:var(--chalk);font:inherit;font-size:13px;resize:vertical}
+.rescard #fbBox{max-width:520px;margin-inline:auto;width:100%}
+
+.fb textarea{-webkit-user-select:text;user-select:text}
+.fb .seg{justify-self:start}
+@media (max-height:520px){#menu header .lede{display:none}#menu .card{gap:10px}.first{padding:8px 12px;gap:6px}.first .row .ghost{padding:8px 16px}}
+@media (max-height:520px) and (orientation:landscape){#tut{left:auto;right:calc(max(12px,env(safe-area-inset-right,0px)) + 50px);top:calc(env(safe-area-inset-top,0px) + 6px);transform:none;max-width:50vw;justify-items:start;text-align:left;gap:2px;padding:6px 10px}#tut .tmsg{font-size:14px}}
+@media (pointer:coarse) and (orientation:portrait){#tut{top:calc(env(safe-area-inset-top,0px) + 48px);padding:6px 10px;gap:3px;max-width:94vw}#tut .tmsg{font-size:15px}#tut .tsub{font-size:11.5px}#tut .tstep{font-size:11px}#tut .ghost.small{padding:3px 10px;font-size:11px}}
+@media (pointer:coarse) and (orientation:landscape){#keyHint{left:auto;right:max(12px,env(safe-area-inset-right,0px));transform:none;top:calc(env(safe-area-inset-top,0px) + 52px);flex-direction:column;align-items:flex-end;gap:2px;border-radius:10px;padding:5px 9px}}

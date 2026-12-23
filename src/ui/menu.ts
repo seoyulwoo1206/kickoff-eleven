@@ -34,10 +34,13 @@ export function renderMenu() {
   $('help2').hidden = !two; $('helpNet').hidden = !net; $('optDiff').hidden = !(opts.mode === 'ai' || cupMode || opts.mode === 'pk'); $('netPanel').hidden = !net; $('optLen').hidden = opts.mode === 'pk';
   $('optLen').classList.toggle('locked', net && NET.role === 'guest'); $('optTempo').classList.toggle('locked', net && NET.role === 'guest');
   $('codeBox').hidden = !(net && NET.role === 'host' && NET.code); if (NET.code) $('codeTxt').textContent = NET.code;
-  const sb = $('startBtn') as HTMLButtonElement, note = $('startNote');
-  if (net && NET.role === 'guest') { sb.disabled = true; sb.textContent = '호스트 대기 중'; note.textContent = NET.ready ? '호스트가 킥오프하면 시작돼요.' : ''; }
-  else if (net && !NET.ready) { sb.disabled = true; sb.textContent = '킥오프'; note.textContent = '상대가 들어오면 킥오프할 수 있어요.'; }
-  else { sb.disabled = false; sb.textContent = cupMode ? '대회로' : opts.mode === 'pk' ? '승부차기 시작' : '킥오프'; note.textContent = cupMode ? '내 팀으로 대회를 치릅니다. 상대는 대진표가 정합니다.' : ''; }
+  const sb = $('startBtn') as HTMLButtonElement, sb2 = $('startBtn2') as HTMLButtonElement, note = $('startNote'); let lab: string; // 69차: 맨 위 큰 버튼(바로 시작)과 펼친 안의 버튼(킥오프)이 같은 일을 한다
+  if (net && NET.role === 'guest') { sb.disabled = true; lab = '호스트 대기 중'; note.textContent = NET.ready ? '호스트가 킥오프하면 시작돼요.' : ''; }
+  else if (net && !NET.ready) { sb.disabled = true; lab = '킥오프'; note.textContent = '상대가 들어오면 킥오프할 수 있어요.'; }
+  else { sb.disabled = false; lab = cupMode ? '대회로' : opts.mode === 'pk' ? '승부차기 시작' : '킥오프'; note.textContent = cupMode ? '내 팀으로 대회를 치릅니다. 상대는 대진표가 정합니다.' : ''; }
+  sb2.disabled = sb.disabled; sb2.textContent = lab; sb.textContent = lab === '킥오프' && !sb.disabled ? '바로 시작' : lab;
+  const MODE: Record<string, string> = { ai: 'AI 대전', '2p': '2인 대전', net: '온라인 대전', cup: '월드컵', ccup: '클럽 컵', pk: '승부차기' }, DIFFN: Record<string, string> = { easy: '쉬움', normal: '보통', hard: '어려움' };
+  $('quickLine').textContent = (cupMode ? TEAMS[opts.sel[0]].name : `${TEAMS[opts.sel[0]].name} vs ${TEAMS[opts.sel[1]].name}`) + ' · ' + (MODE[opts.mode] ?? '') + (opts.mode === 'pk' ? '' : ` · ${Math.round(opts.len / 60)}분`) + (opts.mode === 'ai' || cupMode || opts.mode === 'pk' ? ` · ${DIFFN[opts.diff] ?? ''}` : '');
 }
 export function setSeg(id: string, cur: string | number) { $(id).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === String(cur)))); }
 export function bindSeg(id: string, cur: string | number, fn: (v: string) => void) {

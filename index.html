@@ -45,6 +45,8 @@
 <div id="banner"><div class="big" id="bnBig"></div><div class="small" id="bnSmall"></div></div>
 <div id="cmt" role="status" aria-live="off" hidden></div>
 <div id="skipHint" hidden></div>
+<div id="tut" hidden><div class="tstep" id="tutStep"></div><div class="tmsg" id="tutMsg"></div><div class="tsub" id="tutSub"></div><div class="tdone" id="tutDone" hidden>연습 끝! 이제 경기를 해 보세요</div><button class="ghost small" id="tutSkip">연습 건너뛰기</button></div>
+<div id="keyHint" hidden></div>
 <div id="celeRow" hidden></div>
 <div id="cmdRow" hidden></div>
 <button id="cmdBtn" hidden>작전</button>
@@ -57,7 +59,10 @@
 </div>
 
 <div id="menu" class="overlay"><div class="card">
-  <header><div class="eyebrow">11 대 11 · 풀경기 · <span id="build">BUILD 1222-H</span></div><h1>킥오프 일레븐</h1><p class="lede">팀을 고르고 킥오프. 공 근처 선수로 커서가 자동으로 옮겨가고, 같은 키보드로 친구와 1대1도 됩니다.</p></header>
+  <header><div class="eyebrow">11 대 11 · 풀경기 · <span id="build">BUILD 1223-A</span></div><h1>킥오프 일레븐</h1><p class="lede">바로 시작을 누르면 경기가 시작됩니다. 팀·대전 방식·설정은 아래를 펼쳐 바꿉니다.</p></header>
+  <div class="quick"><button class="kick big" id="startBtn">바로 시작</button><p class="qline" id="quickLine"></p><span class="netstat" id="startNote"></span></div>
+  <div class="first" id="obFirst" hidden><p><b>처음이신가요?</b> 60초 연습으로 이동 · 패스 · 슛 · 수비를 직접 해 봅니다.</p><div class="row"><button class="ghost" id="obStart">60초 연습</button><button class="ghost small" id="obSkip">괜찮아요</button></div></div>
+  <details class="more menuall" id="menuAll"><summary>팀 · 대전 방식 · 설정 바꾸기 <small>팀 고르기 · 2인 · 온라인 · 대회 · 전술 · 키 설정 · 조작법</small></summary><div class="menuin">
   <div class="opts">
     <div class="opt"><span class="label">대전 방식</span><div class="seg" id="segMode"><button id="mAI" data-v="ai" aria-pressed="true">AI 대전</button><button id="m2P" data-v="2p">2인 대전 (한 키보드)</button><button id="mNet" data-v="net">온라인 대전</button><button id="mCup" data-v="cup">월드컵</button><button id="mCCup" data-v="ccup">클럽 컵</button><button id="mPK" data-v="pk">승부차기</button></div></div>
     <div class="opt" id="optLen"><span class="label">경기 시간</span><div class="seg" id="segLen"><button id="len180" data-v="180">3분</button><button id="len300" data-v="300" aria-pressed="true">5분</button><button id="len480" data-v="480">8분</button></div></div>
@@ -89,7 +94,7 @@
     <div class="tacside"><span class="label">상대 팀 전술</span><div class="tacrow"><select id="tac1Form" aria-label="포메이션"></select><select id="tac1Line" aria-label="수비 라인"></select><select id="tac1Style" aria-label="공격 성향"></select><select id="tac1Press" aria-label="압박"></select></div></div>
   </section>
   <p class="tip" id="rotateTip" hidden>폰을 가로로 돌리면 경기장이 더 넓게 보여요.</p>
-  <div class="row actions"><button class="kick" id="startBtn">킥오프</button><button class="ghost" id="keysBtn">키 설정</button><button class="ghost touchonly" id="fsBtn">전체화면</button><span class="netstat" id="startNote"></span></div>
+  <div class="row actions"><button class="kick" id="startBtn2">킥오프</button><button class="ghost" id="keysBtn">키 설정</button><button class="ghost touchonly" id="fsBtn">전체화면</button><button class="ghost" id="tutBtn">60초 연습</button></div>
   <div class="help">
     <div><span class="who p1">P1 공격</span><kbd>방향키</kbd> 이동 · <kbd>S</kbd> 짧은 패스 · <kbd>A</kbd> 롱패스/크로스 · <kbd>W</kbd> 스루패스(길게 누르면 더 멀리 앞으로 · 키퍼가 손에 든 공은 내려놓기 → 발로 드리블) · <kbd>D</kbd> 길게 슛 · 슛 기술(다른 키를 누른 채 <kbd>D</kbd>): <kbd>Z</kbd> 감아차기(가까운 거리에서 구석으로) · <kbd>Q</kbd> 칩슛 · <kbd>Q</kbd>+<kbd>Z</kbd> 파워 슛(가장 세지만 차기까지 오래 걸린다) · <kbd>C</kbd> 아웃프런트(약발 쪽 각도) · <kbd>D</kbd>를 떼고 바로 한 번 더 = 땅볼 슛(낮고 빠르게) · <kbd>Q</kbd> 침투 요청(스틱 방향 동료 · 길게 누르다 떼면 그때 방향키 쪽으로 뛴다) · <kbd>Q</kbd>를 누른 채 <kbd>S</kbd> = 주고 뛰기(준 뒤 바로 방향키를 다른 쪽으로 = 그쪽으로 뛴다) · <kbd>C</kbd> 동료 호출(가까운 동료가 받으러 온다 · 연달아 두 번 = 두 명) · 나한테 오는 패스에 <kbd>C</kbd> = 흘리기(안 잡고 뒤 동료에게) · 슛을 모으는 중 <kbd>S</kbd> = 페이크 슛(차는 척하고 방향키 쪽으로 꺾기) · <kbd>Z</kbd>를 누른 채 <kbd>A</kbd> = 땅볼 크로스·낮은 롱패스 · 패스가 오는 동안 미리 누른 패스·슛은 닿자마자 나간다(원터치) · <kbd>Shift</kbd> 치달(공을 길게 차 놓고 달리기) · <kbd>X</kbd> 개인기 · <kbd>E</kbd> 질주 · 코너킥·프리킥: 방향키로 조준점을 옮기고(<kbd>E</kbd> 빠르게) <kbd>A</kbd> 띄우기 / <kbd>D</kbd> 골문을 조준했으면 직접 슛(길게 = 높게)·아니면 낮고 빠르게 / <kbd>S</kbd> 짧게 · 코너킥: 차기 전 <kbd>1</kbd>~<kbd>4</kbd> 작전(니어 포스트·파 포스트·박스 끝·키퍼 앞 — 차는 순간 약속된 자리로 뛴다), <kbd>C</kbd> 짧은 코너킥 · 경기 중 <kbd>1</kbd> 팀 압박 · <kbd>2</kbd> 오프사이드 트랩 · <kbd>3</kbd> 공격수 추가 · <kbd>4</kbd> 박스로 · 스로인: 방향 잡고 <kbd>S</kbd> 가까이 / <kbd>A</kbd> 멀리</div>
     <div><span class="who p1">P1 수비</span><kbd>Space</kbd>(또는 <kbd>D</kbd> 탭) 태클 · <kbd>D</kbd> 누른 채 압박 · <kbd>A</kbd> 슬라이딩 · <kbd>S</kbd> 커서 전환(길게 = 뒤쪽 수비) · <kbd>Shift</kbd> 뒤쪽 수비수로 전환(빈 화살표가 다음 선수) · <kbd>W</kbd> 골키퍼 나오기(누른 채) · <kbd>Q</kbd> 동료 압박(누른 채 = 둘이 같이) · <kbd>C</kbd> 자세 낮춰 따라붙기 · <kbd>E</kbd> 질주</div>
@@ -98,6 +103,7 @@
     <div><span class="who">공통</span><kbd>P</kbd><kbd>Esc</kbd> 일시정지 · <kbd>F</kbd> 카메라(중계/선수 뒤/탑뷰) · <kbd>R</kbd>·마우스 휠 시야(가깝게/보통/넓게/전체) · <kbd>T</kbd> 카메라 높이(낮게/보통/높게/아주 높게) · 게임패드 지원 · 슛 게이지 80% 넘으면 세지만 빗나가기 쉬움 · 뒤에서 슬라이딩하면 파울</div>
     <div id="helpNet" hidden><span class="who">온라인</span>둘 다 P1 키(또는 터치)로 조작 · 호스트 기준으로 진행되므로 핑이 낮을수록 반응이 빠릅니다 · 한쪽이 일시정지하면 둘 다 멈춥니다</div>
   </div>
+  </div></details>
 </div></div>
 
 <div id="cup" class="overlay" hidden><div class="card">
@@ -142,6 +148,13 @@
   <div class="eyebrow">경기 종료 · 90'</div>
   <div class="final"><div class="fn"><i id="rC0"></i><span id="rN0"></span></div><div class="fs" id="rScore">0 : 0</div><div class="fn"><i id="rC1"></i><span id="rN1"></span></div></div>
   <p class="lede" id="rLine"></p><div class="rstats" id="rStats"></div>
+  <details class="more" id="fbBox"><summary>이 경기 어땠나요? <small>답은 이 기기에만 남습니다 — 복사해서 보내 주세요</small></summary><div class="fb">
+    <div class="opt"><span class="label">재미</span><div class="seg" id="fbFun"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
+    <div class="opt"><span class="label">답답했던 점 <small>여러 개 고를 수 있어요</small></span><div class="chips" id="fbPain"></div><textarea id="fbText" rows="2" maxlength="300" placeholder="직접 적기 (선택)"></textarea></div>
+    <div class="opt"><span class="label">다시 할 건가요?</span><div class="seg" id="fbAgain"><button data-v="y">네</button><button data-v="m">글쎄요</button><button data-v="n">아니요</button></div></div>
+    <div class="row"><button class="ghost" id="fbCopy">결과 복사</button><button class="ghost small" id="fbAll" hidden>지금까지 답 모두 복사</button><span class="netstat" id="fbNote"></span></div>
+    <textarea id="fbOut" rows="3" readonly hidden></textarea>
+  </div></details>
   <div id="rRate" hidden></div>
   <div id="rXt" hidden></div>
   <div class="row actions"><button class="kick" id="againBtn">다시 하기</button><button class="kick" id="cupNextBtn" hidden>토너먼트로</button><button class="ghost" id="menuBtn2">팀 다시 고르기</button></div>

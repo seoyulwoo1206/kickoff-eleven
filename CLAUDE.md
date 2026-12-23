@@ -34,7 +34,7 @@ src/input/           actions(액션 추상화) keyboard gamepad touch
 src/render/three/    scene(장면·카메라·오버레이·심판·리플레이) stadium(잔디·관중석·관중) player(자세 계산)
                      body(도형 몸) chars(사실적인 몸·머리) hair(머리카락 생성) textures
 src/render/          canvas2d(2D 폴백) minimap aim(받을 선수 표시) types
-src/ui/              menu hud result lineup pitch intro keys cup
+src/ui/              menu hud result lineup pitch intro keys cup onboard(첫 실행 연습·키 안내·경기 뒤 평가)
 src/data/            teams(국가대표) clubs(+clubs/*.ts) squad·squads·formations looks(겉모습 표) teams/*.json
 src/xt/ rating.ts    xT 표·추적·패널, 선수 평점
 src/commentary.ts voice.ts cmt/phrases.ts   해설(자막·음성)
@@ -71,6 +71,7 @@ PLAN.md PROGRESS.md  계획 · 차수별 기록(한 일·확인한 방법·남�
 | `docs/chars.md` | 67차: 사실적인 선수 모델·머리카락·얼굴 그림·탭 실기기(adb) 재는 법·관중·경기 시작 멈춤 | 선수 모델·성능·탭 |
 | `docs/notes.md` | 차수별 메모: 어디를 고쳤나·안 한 것·주의(26~66차) | 그 차수의 기능을 다시 손댈 때 |
 | `docs/measurements.md` | 차수별 측정값(그 시점의 기록) | 전후 비교 기준이 필요할 때 |
+| `docs/xt-study-plan.md` | xT 표의 게임 이식 연구 사전 계획(가설·지표·경기 수 — 결과를 보기 전에 적은 것, 실행 뒤엔 위쪽을 고치지 않는다) | xT 연구를 돌리거나 결과를 적을 때 |
 | `PROGRESS.md` | 차수별 전체 기록 | 왜 그렇게 했는지 |
 | `PLAN.md` | 단계별 계획, 5절 = 남은 업그레이드 후보 | 다음 할 일 |
 
