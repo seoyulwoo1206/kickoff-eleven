@@ -23,9 +23,9 @@ const pctl = (v: number[]): [number, number] => { const a = v.filter(x => !Numbe
 if (has('--compare')) {
   /* 변형 대 기준: 같은 재표본 번호끼리의 차이(같은 대진·같은 시드의 경기가 같은 무게를 받는다) */
   interface Boot { name: string; goals: number; matches: number; point: Record<string, number[]>; boot: Record<string, number[][]>; }
-  const i0 = argv.indexOf('--compare'), dirs = argv.slice(i0 + 1).filter(a => !a.startsWith('--')), ld = (d: string) => JSON.parse(readFileSync(`${d}/boot.json`, 'utf8')) as Boot, base = ld(dirs[0]);
+  const i0 = argv.indexOf('--compare'), rest = argv.slice(i0 + 1), dirs = rest.slice(0, rest.findIndex(a => a.startsWith('--')) < 0 ? rest.length : rest.findIndex(a => a.startsWith('--'))), ld = (d: string) => JSON.parse(readFileSync(`${d}/boot.json`, 'utf8')) as Boot, base = ld(dirs[0]);
   const f = (x: number) => (x >= 0 ? '+' : '') + x.toFixed(2), keys: [string, string[]][] = [['dist', PARTS.map(p => '거리 ' + PART_NAME[p])], ['rho', PARTS.map(p => '스피어만 ' + PART_NAME[p])], ['c', ['c Uniform']], ['reg', REG.map(r => r.name)]];
-  const out: string[] = [`기준 ${dirs[0]}: ${base.matches}경기 · 골 ${(base.goals / base.matches).toFixed(2)}/경기`, '', '| 지표 | 기준 | ' + dirs.slice(1).map(d => d.split('/').pop()).join(' | ') + ' |', '|---|---|' + dirs.slice(1).map(() => '---').join('|') + '|'];
+  const out: string[] = [`기준 ${dirs[0]}: ${base.matches}경기 · 골 ${(base.goals / base.matches).toFixed(2)}/경기`, '', '| 지표 | 기준 | ' + dirs.slice(1).map(d => d.replace(/\/report$/, '').split('/').pop()!.replace(/^var_/, '')).join(' | ') + ' |', '|---|---|' + dirs.slice(1).map(() => '---').join('|') + '|'];
   const vs = dirs.slice(1).map(ld);
   out.push('| 골/경기 | ' + (base.goals / base.matches).toFixed(2) + ' | ' + vs.map(v => (v.goals / v.matches).toFixed(2)).join(' | ') + ' |');
   for (const [k, names] of keys) names.forEach((nm, j) => out.push(`| ${nm} | ${base.point[k][j].toFixed(2)} | ` + vs.map(v => { const d = v.point[k][j] - base.point[k][j], ci = pctl(v.boot[k].map((r, b) => r[j] - base.boot[k][b][j])); return `${v.point[k][j].toFixed(2)} (${f(d)} [${f(ci[0])}, ${f(ci[1])}])${ci[0] > 0 || ci[1] < 0 ? ' ✱' : ''}`; }).join(' | ') + ' |'));
