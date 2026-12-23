@@ -13,6 +13,25 @@ import { mulberry32 } from '../src/sim/rng';
 const argv = process.argv.slice(2), has = (k: string) => argv.includes(k), flag = (k: string) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
 const DIR = flag('--dir') ?? 'dev/xtstudy/main', OUT = flag('--out') ?? DIR + '/report', B = +(flag('--boot') ?? 2000), NMIN = +(flag('--nmin') ?? 300);
 const MAXG = flag('--rounds') ? +flag('--rounds')! * 60 : Infinity, EXCL = flag('--excl') ?? '', SYN = +(flag('--synthetic') ?? 0), PILOT = has('--pilot'), REC = 6, NC = NX * NY, GMIN = 5;
+/** 영역(변형 시험용, 계획 6절): Uniform 분할의 구역(10 × 10야드)을 가운데 좌표로 묶는다 */
+const REG: { name: string; f: (x: number, y: number) => boolean }[] = [
+  { name: 'A 골문 앞(x 110~120, 가운데)', f: (x, y) => x > 110 && y > 20 && y < 60 }, { name: 'B 박스 안 앞쪽(x 100~110, 가운데)', f: (x, y) => x > 100 && x < 110 && y > 20 && y < 60 },
+  { name: 'C 박스 앞(x 90~100, 가운데)', f: (x, y) => x > 90 && x < 100 && y > 20 && y < 60 }, { name: 'D 측면 깊은 곳(x 100~, 바깥 20야드)', f: (x, y) => x > 100 && (y < 20 || y > 60) },
+  { name: 'E 공격 진영 측면(x 60~100, 바깥 20야드)', f: (x, y) => x > 60 && x < 100 && (y < 20 || y > 60) }, { name: 'F 중원 가운데(x 50~90)', f: (x, y) => x > 50 && x < 90 && y > 20 && y < 60 },
+  { name: 'G 자기 진영(x ~50)', f: (x) => x < 50 }];
+const pctl = (v: number[]): [number, number] => { const a = v.filter(x => !Number.isNaN(x)).sort((x, y) => x - y); if (!a.length) return [NaN, NaN]; const q = (f: number) => a[Math.min(a.length - 1, Math.max(0, Math.round(f * (a.length - 1))))]; return [q(0.025), q(0.975)]; };
+if (has('--compare')) {
+  /* 변형 대 기준: 같은 재표본 번호끼리의 차이(같은 대진·같은 시드의 경기가 같은 무게를 받는다) */
+  interface Boot { name: string; goals: number; matches: number; point: Record<string, number[]>; boot: Record<string, number[][]>; }
+  const i0 = argv.indexOf('--compare'), dirs = argv.slice(i0 + 1).filter(a => !a.startsWith('--')), ld = (d: string) => JSON.parse(readFileSync(`${d}/boot.json`, 'utf8')) as Boot, base = ld(dirs[0]);
+  const f = (x: number) => (x >= 0 ? '+' : '') + x.toFixed(2), keys: [string, string[]][] = [['dist', PARTS.map(p => '거리 ' + PART_NAME[p])], ['rho', PARTS.map(p => '스피어만 ' + PART_NAME[p])], ['c', ['c Uniform']], ['reg', REG.map(r => r.name)]];
+  const out: string[] = [`기준 ${dirs[0]}: ${base.matches}경기 · 골 ${(base.goals / base.matches).toFixed(2)}/경기`, '', '| 지표 | 기준 | ' + dirs.slice(1).map(d => d.split('/').pop()).join(' | ') + ' |', '|---|---|' + dirs.slice(1).map(() => '---').join('|') + '|'];
+  const vs = dirs.slice(1).map(ld);
+  out.push('| 골/경기 | ' + (base.goals / base.matches).toFixed(2) + ' | ' + vs.map(v => (v.goals / v.matches).toFixed(2)).join(' | ') + ' |');
+  for (const [k, names] of keys) names.forEach((nm, j) => out.push(`| ${nm} | ${base.point[k][j].toFixed(2)} | ` + vs.map(v => { const d = v.point[k][j] - base.point[k][j], ci = pctl(v.boot[k].map((r, b) => r[j] - base.boot[k][b][j])); return `${v.point[k][j].toFixed(2)} (${f(d)} [${f(ci[0])}, ${f(ci[1])}])${ci[0] > 0 || ci[1] < 0 ? ' ✱' : ''}`; }).join(' | ') + ' |'));
+  out.push('', '괄호는 변형 − 기준과 그 95% 구간, ✱ = 구간이 0을 벗어남. 거리 = 표본 가중 로그비 RMSE, 영역 값 = ln(게임 득점률 / (c × 표 값)) (Uniform · DTMC · 같은 drive 10초).');
+  console.log(out.join('\n')); if (flag('--md')) writeFileSync(flag('--md')!, out.join('\n')); process.exit(0);
+}
 const tb = validate(JSON.parse(readFileSync('public/xt/xt_tables.json', 'utf8')))!;
 /** 라벨 7종: 주 라벨(같은 drive) T = 5·10·15·inf, 보조 라벨(drive 무관) T = 5·10·15 */
 const LAB: { key: TKey; T: number; aux: boolean; name: string }[] = [
@@ -147,9 +166,15 @@ function zoneLR(T: Float64Array, O: Float64Array, out: Float32Array | Float64Arr
   });
 }
 
+const UZ = (() => { const c = MAPC[0], M = c.bl.M, sx = new Float64Array(M), sy = new Float64Array(M), sn = new Float64Array(M); for (let cell = 0; cell < NC; cell++) { const z = c.bl.zone[cell]; sx[z] += cell % NX + 0.5; sy[z] += Math.floor(cell / NX) + 0.5; sn[z]++; } return REG.map(r => Array.from({ length: M }, (_, z) => z).filter(z => r.f(sx[z] / sn[z], sy[z] / sn[z]))); })();
+function regionLR(T: Float64Array, O: Float64Array, out: Float32Array | Float64Array, at: number) {
+  const c = MAPC[0], M = c.bl.M, o = c.bl.off, k0 = o + 3 * M; let KO = 0, SO = 0; for (let z = 0; z < M; z++) { KO += O[k0 + z]; SO += O[o + z] * c.pred[z]; }
+  UZ.forEach((zs, r) => { let k = 0, e = 0; for (const z of zs) { k += T[k0 + z]; e += T[o + z] * c.pred[z]; } out[at + r] = e > 0 ? Math.log(k / (KO / SO * e)) : NaN; });
+}
 const nc = combos.length, point = new Float64Array(nc * NS), curve: { n: number[]; obs: number[]; pred: number[] }[] = [], NK: [number, number][] = [];
 combos.forEach((c, i) => { const r = met(c, tot, totO, totE, point, i * NS); NK.push([r.N, r.K]); curve.push({ n: [...r.bn], obs: [...r.bk].map((k, b) => k / r.bn[b]), pred: [...r.bp].map((s, b) => s / r.bn[b]) }); });
 const NZ = ZOFF[4], lrP = new Float64Array(NZ), distP = new Float64Array(4); zoneLR(tot, totO, lrP, 0, distP, 0);
+const NR = REG.length, regP = new Float64Array(NR), regB = new Float32Array(B * NR); regionLR(tot, totO, regP, 0);
 
 /* ── 경기 단위 부트스트랩 ── */
 const boot = new Float32Array(B * nc * NS), lrB = new Float32Array(B * NZ), distB = new Float32Array(B * 4), rb = mulberry32(20261224);
@@ -161,11 +186,11 @@ const boot = new Float32Array(B * nc * NS), lrB = new Float32Array(B * NZ), dist
     for (let mi = 0; mi < nM; mi++) { const wt = w[mi]; if (!wt) continue; const a = odd[mi] ? aO : aE, o = mi * D; for (let d = 0; d < D; d++) a[d] += wt * rows[o + d]; }
     for (let d = 0; d < D; d++) aT[d] = aO[d] + aE[d];
     for (let i = 0; i < nc; i++) { met(combos[i], aT, aO, aE, tmp); boot.set(tmp, (b * nc + i) * NS); }
-    zoneLR(aT, aO, lrB, b * NZ, distB, b * 4);
+    zoneLR(aT, aO, lrB, b * NZ, distB, b * 4); regionLR(aT, aO, regB, b * NR);
   }
   console.log(`부트스트랩 ${B}번 · ${((Date.now() - t0) / 1000).toFixed(0)}s`);
 }
-const pct = (v: number[]): [number, number] => { const a = v.filter(x => !Number.isNaN(x)).sort((x, y) => x - y); if (!a.length) return [NaN, NaN]; const q = (f: number) => a[Math.min(a.length - 1, Math.max(0, Math.round(f * (a.length - 1))))]; return [q(0.025), q(0.975)]; };
+const pct = pctl;
 const si = (s: Stat) => ST.indexOf(s);
 const P = (i: number, s: Stat) => point[i * NS + si(s)];
 const BS = (i: number, s: Stat) => { const v = new Array<number>(B), k = si(s); for (let b = 0; b < B; b++) v[b] = boot[(b * nc + i) * NS + k]; return v; };
@@ -325,4 +350,10 @@ const res = {
   zones: PARTS.map((p, pi) => ({ part: p, rows: zrows[pi] })), grid: { n: [...gridN], k: [...gridK] },
 };
 writeFileSync(`${OUT}/results.json`, JSON.stringify(res));
+{ /* 변형 비교용: 재표본별 거리·스피어만(DTMC · T = 10초)·c·영역 로그비 */
+  const mi = MAPC.map(c => combos.indexOf(c)), r3 = (x: number) => Math.round(x * 1e4) / 1e4, rows2 = (f: (b: number) => number[]) => Array.from({ length: B }, (_, b) => f(b).map(r3));
+  writeFileSync(`${OUT}/boot.json`, JSON.stringify({ name: DIR, goals: desc.goals, matches: nM, point: { dist: [...distP], rho: mi.map(i => P(i, 'rho')), c: [P(mi[0], 'c')], reg: [...regP] },
+    boot: { dist: rows2(b => PARTS.map((_, pi) => distB[b * 4 + pi])), rho: rows2(b => mi.map(i => boot[(b * nc + i) * NS])), c: rows2(b => [boot[(b * nc + mi[0]) * NS + si('c')]]), reg: rows2(b => REG.map((_, r) => regB[b * NR + r])) } })); }
+md.push('## 9. 영역별 로그비 (Uniform · DTMC · T = 10초 주 라벨)', '', '| 영역 | 구역 수 | 로그비 [구간] | 배 |', '|---|---|---|---|', ...REG.map((r, i) => `| ${r.name} | ${UZ[i].length} | ${f2(regP[i])} ${ci2(pct(Array.from({ length: B }, (_, b) => regB[b * NR + i])))} | ×${Math.exp(regP[i]).toFixed(2)} |`), '');
+writeFileSync(`${OUT}/report.md`, md.join('\n'));
 console.log(md.slice(0, 5).join('\n')); console.log(`→ ${OUT}/report.md · results.json · map-diff.svg · map-grid.svg · calibration.svg`);
