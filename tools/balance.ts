@@ -91,9 +91,9 @@ function show(name: string, s: Sum) {
 }
 
 /** 배포 전 범위 검사에 쓰는 범위(국가대표 + 클럽 합친 값) — 균형을 다시 잡으면 여기도 같이 고친다 */
-export const RANGES: Record<string, [number, number]> = { goals: [1.1, 2.4], onPct: [44, 61], fouls: [0.9, 2.4], passPct: [62, 80], gap6win: [40, 68], gap6loss: [0, 32] };
-/* 범위는 68차 값(골 1.74 · 유효 53% · 파울 1.55 · 패스 71% · 강팀 승 54%·패 20%)에 표본 오차(40 + 40·50 + 50경기)의 두 배쯤을 둔 것 */
-/* 오프사이드는 범위에 넣지 않았다 — 68차에 목표(0.3~1회)를 못 맞췄다(지금 0.00~0.01회, PROGRESS 68차). 맞추면 offs: [0.25, 1.2]를 넣을 것 */
+export const RANGES: Record<string, [number, number]> = { goals: [1.1, 2.4], onPct: [44, 61], fouls: [0.9, 2.4], passPct: [58, 78], offs: [0.15, 1.1], gap6win: [40, 70], gap6loss: [0, 30] };
+/* 범위는 70차 값(골 1.66 · 유효 55% · 파울 1.69 · 패스 67% · 오프사이드 0.41 · 강팀 승 56%·패 14%)에 표본 오차(40 + 40·50 + 50경기)의 두 배쯤을 둔 것 */
+/* 70차: 오프사이드 범위를 넣었다(목표 0.3~1회, 지금 0.41회 — 40 + 40경기의 표본 오차를 봐 0.15~1.1) */
 
 async function main() {
   if (has('--slice')) { const i = argv.indexOf('--slice'); process.stdout.write(JSON.stringify(runSlice(argv[i + 1], +argv[i + 2], +argv[i + 3]))); return; }
@@ -113,7 +113,7 @@ async function main() {
     const n = +(flag('--n') ?? 40), m = +(flag('--m') ?? 50), [a, b] = await Promise.all([runPar('nat', n, 0), runPar('club', n, 0)]), [ga, gb] = await Promise.all([runPar('nat', m, 6), runPar('club', m, 6)]);
     const all = summarize([...a, ...b]), gp = summarize([...ga, ...gb]);
     GAP = 0; const again = runSlice('nat', 0, 2), det = again.every((r, i) => r.hash === a[i].hash && r.sc[0] === a[i].sc[0] && r.sc[1] === a[i].sc[1]);
-    const vals: Record<string, number> = { goals: all.goals, onPct: all.onPct, fouls: all.fouls, passPct: all.passPct, gap6win: gp.gap6[0] / gp.gap6[3] * 100, gap6loss: gp.gap6[2] / gp.gap6[3] * 100 };
+    const vals: Record<string, number> = { goals: all.goals, onPct: all.onPct, fouls: all.fouls, passPct: all.passPct, offs: all.offs, gap6win: gp.gap6[0] / gp.gap6[3] * 100, gap6loss: gp.gap6[2] / gp.gap6[3] * 100 };
     let bad = 0; show(`검사 — 무작위 짝 국가대표 ${n} + 클럽 ${n}`, all); console.log(`[검사 — 전력차 6 이상 짝 ${m} + ${m}] 강팀 ${wdl(gp.gap6)}`);
     for (const [k, [lo, hi]] of Object.entries(RANGES)) { const v = vals[k], ok = v >= lo && v <= hi; if (!ok) bad++; console.log(`  ${ok ? '통과' : '실패'} ${k} = ${v.toFixed(2)} (범위 ${lo} ~ ${hi})`); }
     console.log(`  ${det ? '통과' : '실패'} 결정론(같은 시드의 두 경기를 다시 돌려 선수 위치·점수 해시 비교)`); if (!det) bad++;

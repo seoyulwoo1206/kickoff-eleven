@@ -114,7 +114,7 @@ export function fakeShot(s: Sim, p: Player, h: Human) {
   }, 0.12);
 }
 /** 오프사이드(68차 — 전엔 AI가 늘 선 0.8m 앞에서 멈추고 패스하는 쪽도 선을 넘은 동료를 정확히 걸러 경기당 0.00~0.01번이었다): 선 앞 여유 OFF_M m에서 `Player.offE`를 뺀 자리까지 나간다 — offE는 OFF_T틱(1.5초)마다 확률 OFF_P×(1.6 − rea/100)로 0~OFF_E m(그 밖엔 0). 패스하는 쪽은 선을 0.3 + (1 − vis/100)×OFF_V m 넘은 동료까지는 온사이드로 본다. 바꾸면 `tools/balance.ts`(오프사이드 0.3~1회) */
-export const OFF_M = 0.6, OFF_P = 0.35, OFF_E = 2.2, OFF_V = 2.5, OFF_T = 90;
+export const OFF_M = 0.4, OFF_P = 0.35, OFF_E = 2.2, OFF_V = 4, OFF_T = 90;
 /** 팀 t 기준 좌표의 오프사이드 라인 (뒤에서 두 번째 상대 또는 공 위치, 상대 진영에서만) */
 export function offsideLine(s: Sim, t: number) {
   const xs = s.team[1 - t].filter(o => !o.off).map(o => wx(o.x, t)).sort((a, b) => b - a); return Math.max(xs[1] || 0, wx(s.ball.x, t), 52.5);

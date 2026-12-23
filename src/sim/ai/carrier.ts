@@ -3,7 +3,7 @@ import { d, wx, clamp } from '../util';
 import { DIFF } from '../../data/teams';
 import type { Sim, Player } from '../types';
 import { sfx, puff } from '../events';
-import { gain, knockOn, passTo, throughPass, chipShot, shoot, slideTackle, leadPos, laneRisk, offsideLine, queueKick, n, throwTo, throwPick, kick, setKick, chainOf, chainAdd, CHAIN_TK, OFF_V } from '../ball';
+import { gain, knockOn, passTo, throughPass, chipShot, shoot, slideTackle, leadPos, laneRisk, offsideLine, queueKick, n, throwTo, throwPick, kick, setKick, chainOf, chainAdd, CHAIN_TK, OFF_V, OFF_E } from '../ball';
 import { steer } from '../move';
 import { cornerAim } from '../quick';
 import { foulCommitted } from '../rules';
@@ -53,6 +53,14 @@ export function tryTackle(s: Sim, p: Player, own: Player | null, rate: number) {
 const FOUL_T = 0.004;
 /** AI 패스 고르기의 흔들림(68차): 점수에 ±clamp((88 − 시야)/100, 0, 1)×AI_VIS/2 */
 const AI_VIS = 9;
+/** 패스 타이밍(70차): 수비 선 OFF_NEAR m 안에서 앞으로(2.5m/s+) 달리는 동료에게 줄 때, 확률 OFF_LATE×(1.5 − 받는 선수 rea/100)×(1.5 − 주는 선수 vis/100)로 공이 늦게 나간다(받는 선수가 선을 넘을 만큼, 최대 OFF_HOLD초쯤) — 그동안 받는 선수는 공이 올 줄 알고 멈추지 않고 뛰어 들어간다(`offE`·`runT`). 돌려주는 값 = 킥 준비 시간. 경기당 3번쯤 일어나고 그중 오프사이드가 되는 것은 0.4번쯤(선을 못 넘거나, 공이 끊기거나, 다른 동료가 받는다). 바꾸면 `tools/balance.ts`(오프사이드 0.3~1회) */
+const OFF_NEAR = 4.0, OFF_LATE = 1.5, OFF_HOLD = 0.65;
+function passWind(s: Sim, p: Player, m: Player) {
+  const t = p.t, gap = offsideLine(s, t) - wx(m.x, t), fw = m.vx * (t === 0 ? 1 : -1);
+  if (gap > OFF_NEAR || gap < -0.3 || fw < 2.5 || wx(m.x, t) < 55) return 0.1;
+  if (s.rnd() >= OFF_LATE * (1.5 - m.attrs.rea / 100) * (1.5 - p.attrs.vis / 100)) return 0.1;
+  const wd = 0.1 + clamp((gap + 0.6) / Math.max(fw, 4.5), 0.1, OFF_HOLD) * (0.75 + 0.6 * s.rnd()); /* 받는 선수가 선을 넘을 만큼 늦는다(최대 OFF_HOLD초) */ m.offE = Math.max(m.offE, OFF_E); m.runT = Math.max(m.runT, wd + 0.5); m.runDir = t === 0 ? 0 : Math.PI; /* 공이 올 줄 알고 그대로 뛰어 들어간다 */ return wd;
+}
 export interface PassChoice { p: Player; score: number; loft: boolean; thru: boolean; }
 /** AI 코너킥(49차): 니어 포스트·파 포스트·페널티 스폿 앞 중 한 곳(±1.6m 흩어짐)으로 띄운다 — 사람 팀 세트피스와 같은 식(`setKick` loft), 떨어질 자리에 먼저 닿을 동료가 받는다.
     (가장 열린 동료를 정확히 겨냥하게 했더니 코너킥의 35%가 골이었다.) 박스에 동료가 없으면 false (평소 패스로) */
@@ -109,7 +117,7 @@ export function aiCarrier(s: Sim, p: Player, dt: number) {
     if (pressed || p.holdT > 0.9 || s.rnd() < 0.08) {
       const m = bestAIPass(s, p);
       // 압박이면 괜찮은 패스, 아니면 좋은 전진 패스만. 오래 끌면 아무 데나
-      if (m && ((pressed && m.score > -0.3) || m.score > 1.2 || (p.holdT > 2.4 && m.score > -1))) { if (m.thru) { const a = Math.atan2(m.p.y - p.y, m.p.x - p.x); queueKick(s, p, () => throughPass(s, p, a, 0, 30)); } else queueKick(s, p, () => passTo(s, p, m.p, m.loft)); return; }
+      if (m && ((pressed && m.score > -0.3) || m.score > 1.2 || (p.holdT > 2.4 && m.score > -1))) { const wd = passWind(s, p, m.p); if (m.thru) { const a = Math.atan2(m.p.y - p.y, m.p.x - p.x); queueKick(s, p, () => throughPass(s, p, a, 0, 30), wd); } else queueKick(s, p, () => passTo(s, p, m.p, m.loft), wd); return; }
     }
   }
   // 49차: 세트피스·킥오프 키커는 찰 때까지 제자리 — 전엔 결정을 기다리는 0.35초 동안 골 쪽으로 몰고 가서, 코너킥은 0.9초 만에 공이 골라인을 넘어 상대 골킥이 됐다(40번 중 40번). 3초 넘게 줄 곳이 없으면 풀린다

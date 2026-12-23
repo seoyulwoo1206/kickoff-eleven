@@ -22,6 +22,7 @@ const sup = [0, 1, 2].map(() => ({ n: 0, ahead: 0, openAhead: 0, shortOpt: 0, mo
 const recv: number[] = []; const hist = new Array(11).fill(0); // 공을 받은 순간 가장 가까운 상대 거리
 const passes: PassRec[] = []; let shots = 0, shotPress = 0; const agg = { goals: [0, 0], poss: [0, 0], shotsFor: [0, 0], onT: [0, 0], aiPassA: 0, aiPassC: 0, lostHold: 0, holdSum: 0, holdN: 0, cursorSwitch: 0, tackledWhileHolding: 0, nearTicks: 0 };
 
+const offsAgg = [0, 0], foulsAgg = [0, 0]; /* 70차: 사람 팀 쪽 오프사이드·파울도 본다 */
 for (let g = 0; g < N; g++) {
   const s = createMatch({ teams: [A, B], len: LEN, diff: DIFF, tempo: 1, firstKick: g & 1, humans: [{ tag: 'P1', col: '#fff', cursor: 'manual' }, null], net: false, seed: SEED + g, squads: [squadOf(A), squadOf(B)] });
   const I = s.INP[0], h = s.HU[0]!; let teamSince = 1e9; let t = 0, holdSince = -1, shootT = -1, cur: PassRec | null = null, lastCtrl: Player | null = null, nextKind: 'short' | 'thru' = 'short', lastPassT = -9;
@@ -95,7 +96,7 @@ for (let g = 0; g < N; g++) {
     }
     step(s, STEP); s.ev.length = 0; t += STEP;
   }
-  const st = s.M.stats; agg.goals[0] += s.M.score[0]; agg.goals[1] += s.M.score[1]; agg.poss[0] += st.poss[0]; agg.poss[1] += st.poss[1]; agg.shotsFor[0] += st.shots[0]; agg.shotsFor[1] += st.shots[1]; agg.onT[0] += st.onT[0]; agg.onT[1] += st.onT[1]; agg.aiPassA += st.passA[1]; agg.aiPassC += st.passC[1];
+  const st = s.M.stats; offsAgg[0] += st.offs[0]; offsAgg[1] += st.offs[1]; foulsAgg[0] += st.fouls[0]; foulsAgg[1] += st.fouls[1]; agg.goals[0] += s.M.score[0]; agg.goals[1] += s.M.score[1]; agg.poss[0] += st.poss[0]; agg.poss[1] += st.poss[1]; agg.shotsFor[0] += st.shots[0]; agg.shotsFor[1] += st.shots[1]; agg.onT[0] += st.onT[0]; agg.onT[1] += st.onT[1]; agg.aiPassA += st.passA[1]; agg.aiPassC += st.passC[1];
   console.log(`경기 ${g + 1}: ${A.code} ${s.M.score[0]} : ${s.M.score[1]} ${B.code} · 슈팅 ${st.shots[0]}(유효 ${st.onT[0]}) vs ${st.shots[1]}(${st.onT[1]}) · 점유 ${Math.round(st.poss[0] / (st.poss[0] + st.poss[1] || 1) * 100)}%`);
 }
 const by = (k: 'short' | 'thru') => passes.filter(x => x.kind === k);
@@ -123,4 +124,5 @@ if (argv.includes('--thru')) {
   console.log(`[스루 상세] 거리별 성공: ${sl(0, 10)} · ${sl(10, 18)} · ${sl(18, 28)} · ${sl(28, 60)} | 마커 3m 안 ${T.filter(x => x.x.md < 3 && x.result === 'ok').length}/${T.filter(x => x.x.md < 3).length} · 3m 밖 ${T.filter(x => x.x.md >= 3 && x.result === 'ok').length}/${T.filter(x => x.x.md >= 3).length}`);
 }
 recv.sort((a, b) => a - b); console.log(`받는 순간 가장 가까운 상대: 중앙값 ${recv[recv.length >> 1]?.toFixed(1)}m · 2m 안 ${pct(recv.filter(v => v < 2).length, recv.length)} · 4m 밖 ${pct(recv.filter(v => v > 4).length, recv.length)}`);
+console.log(`오프사이드(사람 팀 : AI) ${offsAgg[0]}:${offsAgg[1]} · 파울 ${foulsAgg[0]}:${foulsAgg[1]} (${N}경기 합)`);
 console.log(`합계 ${N}경기: 골 22m 안 소유 ${(agg.nearTicks / 60).toFixed(0)}s · 슛 시도 ${shots} · 골 ${agg.goals[0]}:${agg.goals[1]} · 슈팅 ${agg.shotsFor[0]}(유효 ${agg.onT[0]}) vs ${agg.shotsFor[1]}(${agg.onT[1]}) · 점유 ${pct(agg.poss[0], agg.poss[0] + agg.poss[1])} · AI 패스 ${pct(agg.aiPassC, agg.aiPassA)} · 공 잡고 평균 ${(agg.holdSum / (agg.holdN || 1)).toFixed(2)}s 뒤 패스 · 커서 전환 ${(agg.cursorSwitch / N).toFixed(0)}/경기`);

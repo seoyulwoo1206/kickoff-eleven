@@ -13,7 +13,7 @@ npm run dev
 
 - `npm run build` → `dist/` (정적 파일, 아무 호스팅에나 올리면 됨)
 - `npm run typecheck` → TypeScript 검사
-- `npm run check` → 배포 전 검사: AI끼리 경기의 골·유효 슈팅·파울·패스·강팀 승률이 정해 둔 범위 안인지와 결정론(같은 시드 → 같은 결과). 배포 워크플로도 빌드 전에 돌려, 실패하면 배포하지 않습니다
+- `npm run check` → 배포 전 검사: AI끼리 경기의 골·유효 슈팅·파울·패스·오프사이드·강팀 승률이 정해 둔 범위 안인지와 결정론(같은 시드 → 같은 결과). 배포 워크플로도 빌드 전에 돌려, 실패하면 배포하지 않습니다
 - `npm run sim [경기수] [경기길이초] [팀A] [팀B] [--seed N]` → 헤드리스 AI vs AI 통계 (예: `npm run sim 50 300 KOR BRA`)
 
 그 밖의 헤드리스 측정 도구는 `tools/`에 있고 `npx tsx tools/<이름>.ts`로 돌립니다(목록은 `docs/tools.md`). 이전 단일 파일 버전은 `legacy/index.html` (브라우저로 바로 열림).

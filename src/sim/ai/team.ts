@@ -3,7 +3,7 @@ import { clamp, d, wx } from '../util';
 import { DIFF } from '../../data/teams';
 import type { Sim, Player } from '../types';
 import { gkHands, slideCheck, intercept, interceptT, offsideLine, landSpot } from '../ball';
-import { steer, chase, moveTo, targetFor, gapY, defLine } from '../move';
+import { steer, chase, moveTo, targetFor, gapY, defLine, topFW } from '../move';
 import { tryTackle, aiCarrier } from './carrier';
 import { gkAI } from './gk';
 import { TRAP_UP } from '../quick';
@@ -189,10 +189,10 @@ export function teamAI(s: Sim, t: number, dt: number) {
     }
     const mk = marks.get(p);
     if (mk) {
-      const g = wx(0, t), ux = g - mk.x, uy = CY - mk.y, L = Math.hypot(ux, uy) || 1, tg = targetFor(s, p, att || (ownPass && (h ? p.role === 'FW' : p.role !== 'FW')), def);
+      const g = wx(0, t), ux = g - mk.x, uy = CY - mk.y, L = Math.hypot(ux, uy) || 1, tg = targetFor(s, p, att || (ownPass && (h ? p.role === 'FW' : p.role !== 'FW' || topFW(s, p) /* 70차: AI 팀의 최전방 공격수는 패스가 굴러가는 동안에도 올라가 있는다 */)), def);
       const md = tac.press === 2 || Q.press > 0 ? 1.6 : tac.press === 0 ? 2.8 : 2.2, mx = mk.x + ux / L * md, my = mk.y + uy / L * md;
       let px = mx * 0.75 + tg.x * 0.25 + Math.sin(M.time * 1.3 + p.i * 2.1) * 0.6; const py = my * 0.75 + tg.y * 0.25 + Math.cos(M.time * 1.1 + p.i * 1.4) * 0.6;
-      if (p.role === 'DF' && (own || Q.trap > 0)) { const hold = defLine(wx(ball.x, t)) + tac.line * 3 - 1.5 + (Q.trap > 0 ? TRAP_UP : 0); /* 오프사이드 트랩(53차): 마크를 버리고 라인을 끌어올린다 */ if (wx(px, t) < hold) px = wx(Math.min(hold, Math.max(wx(ball.x, t) - 3, 6)), t); } // 마크를 따라가도 수비 라인 밑으로는 내려가지 않는다 (공이 발에 있는 동안. 패스가 뜨면 따라 내려감)
+      if (p.role === 'DF' && (own || Q.trap > 0)) { const hold = defLine(wx(ball.x, t), !!h) + tac.line * 3 - 1.5 + (Q.trap > 0 ? TRAP_UP : 0); /* 오프사이드 트랩(53차): 마크를 버리고 라인을 끌어올린다 */ if (wx(px, t) < hold) px = wx(Math.min(hold, Math.max(wx(ball.x, t) - 3, 6)), t); } // 마크를 따라가도 수비 라인 밑으로는 내려가지 않는다 (공이 발에 있는 동안. 패스가 뜨면 따라 내려감)
       { const k = keepOff(px, py); moveTo(p, k.x, k.y, 1.05, dt); }
       if (ball.passTarget === mk && !ball.owner) { // 마크 상대에게 오는 패스: 받기 전에 닿을 수 있으면 선로로 나가 끊는다
         const bs = Math.hypot(ball.vx, ball.vy) || 1, tm = d(ball, mk) / bs, ti = interceptT(s, p);
@@ -202,8 +202,8 @@ export function teamAI(s: Sim, t: number, dt: number) {
     }
     if (p === M.aimMan && M.setTaker && M.setTaker.t === t) { const line = offsideLine(s, t); moveTo(p, wx(Math.min(wx(M.aimX, t), line - 0.6), t), M.aimY, 1.2, dt); continue; }
     const sp = supports.get(p);
-    if (sp) { const line = offsideLine(s, t), lx = Math.min(wx(sp.x, t), line - 0.8), o = openLane(wx(lx, t), sp.y); moveTo(p, o.x, o.y, h && Math.hypot(o.x - p.x, o.y - p.y) > 6 ? 1.2 : 1.05, dt); continue; }
-    let tg = targetFor(s, p, att || (ownPass && (h ? p.role === 'FW' : p.role !== 'FW')), def); if (att && carrier && p.role !== 'DF') tg = openLane(tg.x, tg.y); tg = keepOff(tg.x, tg.y);
+    if (sp) { const line = offsideLine(s, t), lx = Math.min(wx(sp.x, t), line - 0.8 + p.offE), o = openLane(wx(lx, t), sp.y); moveTo(p, o.x, o.y, h && Math.hypot(o.x - p.x, o.y - p.y) > 6 ? 1.2 : 1.05, dt); continue; }
+    let tg = targetFor(s, p, att || (ownPass && (h ? p.role === 'FW' : p.role !== 'FW' || topFW(s, p) /* 70차: AI 팀의 최전방 공격수는 패스가 굴러가는 동안에도 올라가 있는다 */)), def); if (att && carrier && p.role !== 'DF') tg = openLane(tg.x, tg.y); tg = keepOff(tg.x, tg.y);
     const q = Math.hypot(tg.x - p.x, tg.y - p.y), ahead = wx(tg.x, t) - wx(p.x, t);
     moveTo(p, tg.x, tg.y, h && att && ahead > 5 ? (p.role === 'DF' && Math.abs(p.by - CY) <= 14 ? 1.1 : 1.2) : h && !att && p.role === 'DF' && ahead < -9 ? 1.2 : !h && !att && p.role !== 'FW' && ahead < -7 ? 1.2 /* 올라갔던 AI 수비·미드필더는 공을 뺏기면 전속으로 돌아온다 (없으면 뒤가 텅 비어 스크립트 조작이 8경기 32골) */ : q > 7 ? 1.05 : 0.78, dt); // 공격 때 앞으로 멀리 가야 하면 질주로 따라붙는다 (풀백도). 올라갔던 수비수는 공을 뺏기면 질주로 돌아온다
   }

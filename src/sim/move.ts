@@ -30,7 +30,9 @@ export function moveTo(p: Player, tx: number, ty: number, f: number, dt: number)
   const sp = Math.min(p.speed * f * (p.stun > 0 ? 0.4 : 1), q * 2.6); steer(p, dx / q * sp, dy / q * sp, dt);
 }
 /** 수비 라인 높이(자기 골에서 m): 공이 자기 골에서 lb m 떨어져 있을 때. 60m→34, 45m→25, 35m→19, 25m→12.5, 15m→6 */
-export const defLine = (lb: number) => clamp(lb * 0.62 - 3, 6, 46);
+/** 수비 선(70차): 공이 자기 골에서 lb m일 때 수비수가 이보다 처지지 않는 선 = clamp(lb×DL_K − DL_C, 6, DL_MAX). DL_K 0.62 → 0.78 — 0.62에선 공이 38m일 때 선이 20m(공보다 17m 뒤)라 공격수가 선 근처에 가지 못해 오프사이드가 0이었다. 선만 올리면 골이 준다(0.75에서 1.61 → 1.13): 최전방 공격수가 선에 붙어 서는 것(`TOP_*`)과 함께 써야 골이 유지된다. 바꾸면 `tools/balance.ts`·`tools/line.ts` */
+const DL_K = 0.78, DL_KH = 0.62, DL_C = 3, DL_MAX = 46; /* DL_KH: 사람 팀의 수비 선은 예전 높이 그대로 — 같이 올리면 사람 팀을 상대하는 AI의 슈팅이 57 → 20개(flow 12경기, 보통)로 줄어 너무 쉬워진다 */
+export const defLine = (lb: number, hu = false) => clamp(lb * (hu ? DL_KH : DL_K) - DL_C, 6, DL_MAX);
 /** 수비 사이 빈 틈: 최종 라인 근처(7m 안) 상대들의 y 사이에서 y0에 가까우면서 가장 넓은 틈의 가운데 */
 export function gapY(s: Sim, t: number, y0: number, line: number) {
   const ys = s.team[1 - t].filter(o => !o.off && o.role !== 'GK' && wx(o.x, t) > line - 7).map(o => o.y).sort((a, b) => a - b);
@@ -41,13 +43,16 @@ export function gapY(s: Sim, t: number, y0: number, line: number) {
 }
 /** 대형 위치: 공 위치에 따라 블록이 움직이고, 공격 땐 FW는 공보다 앞, MF는 공 근처까지 전진. 오프사이드 라인 뒤에 선다 */
 const FWU = 14; // 수비 중 가장 앞선 공격수가 공보다 앞에 서는 거리 (20이면 스크립트 조작 8경기 17:4·슈팅 68개로 너무 쉬웠다)
+const TOP_FROM = 40, TOP_AHEAD = 24;
+/** 팀에서 가장 앞선 공격수인가(기본 자리 기준, 같으면 번호가 앞선 쪽) */
+export function topFW(s: Sim, p: Player) { return p.role === 'FW' && !s.team[p.t].some(q => q !== p && q.role === 'FW' && !q.off && (q.bx > p.bx || (q.bx === p.bx && q.i < p.i))); }
 export function targetFor(s: Sim, p: Player, att: boolean, def: boolean) {
   const { ball, M } = s;
   const t = p.t, lb = wx(ball.x, t), tac = M.tac[t], Q = M.qt[t]; // Q: 퀵 전술(53차)
   let x = p.bx + (lb - 52.5) * 0.62 + (att ? 10 : def ? -3 : 0) + (att && p.role === 'FW' ? 6 : 0) + tac.line * (p.role === 'DF' ? 6 : p.role === 'MF' ? 4 : 2); // 라인 높이
   if (att && !s.HU[t]) { // AI 팀의 공격 대형. 47차: 미드필더·수비수도 올라온다 — 전엔 미드필더가 공 4m 뒤·수비 넷이 공 35m 뒤(43m 선)에 남아, 공을 뺏는 순간 공보다 골 쪽에 상대가 8.1명이라 역습할 공간이 없었다
     const wideP = Math.abs(p.by - CY) > 14, same = (p.by - CY) * (ball.y - CY) > 0;
-    if (p.role === 'FW') x = Math.max(x, lb + 9);
+    if (p.role === 'FW') { x = Math.max(x, lb + 9); if (lb > TOP_FROM && topFW(s, p)) x = Math.max(x, Math.min(offsideLine(s, t) - OFF_M + p.offE, lb + TOP_AHEAD)); } /* 70차: 가장 앞선 공격수는 공이 TOP_FROM m 너머면 최종 수비 선에 붙어 선다(공 TOP_AHEAD m 앞까지) — 전엔 공보다 9m 앞에만 서서 수비 선(공보다 17m 뒤)과 늘 8m 넘게 떨어져 있었다 */
     else if (p.role === 'MF') x = Math.max(x, wideP ? lb + (same ? 4 : 1) : p.i % 2 ? lb + 1 : lb - 7); // 측면은 공 앞, 가운데 둘은 하나가 앞·하나가 뒤를 받친다
     else if (p.role === 'DF') x = Math.max(x, wideP ? Math.min(lb - (same ? 7 : 15), 80) : Math.min(lb - 25, 60)); // 풀백은 공 가까이까지, 센터백은 하프라인 너머까지
   }
@@ -95,7 +100,7 @@ export function targetFor(s: Sim, p: Player, att: boolean, def: boolean) {
   if (!att && p.role === 'MF' && Math.abs(p.by - CY) > 14) x = Math.max(x, Math.min(lb - 1, 56)); // 측면 미드필더는 풀백 줄까지 내려가지 않고 공 높이에서 버틴다 (뺏으면 바로 측면 출구)
   if (att && p.role === 'FW' && tac.style === 'counter') x += 4;
   if (!att && tac.style === 'possession' && p.role === 'MF') x -= 2;
-  if (!att && p.role === 'DF') { const tr = Q.trap > 0, hold = defLine(lb) + (tr ? TRAP_UP : 0); x = Math.min(Math.max(x, hold + tac.line * 3), Math.max(lb - (tr ? 1 : 3), 6)); } // 오프사이드 트랩(53차): 3초 동안 라인을 9m 끌어올린다 // 수비 라인은 공 거리에 맞춰 올라온다 (공보다는 항상 골 쪽)
+  if (!att && p.role === 'DF') { const tr = Q.trap > 0, hold = defLine(lb, !!s.HU[t]) + (tr ? TRAP_UP : 0); x = Math.min(Math.max(x, hold + tac.line * 3), Math.max(lb - (tr ? 1 : 3), 6)); } // 오프사이드 트랩(53차): 3초 동안 라인을 9m 끌어올린다 // 수비 라인은 공 거리에 맞춰 올라온다 (공보다는 항상 골 쪽)
   // 제자리에 서 있지 않고 조금씩 움직인다 (걷는 속도의 느린 흔들림 둘을 겹침)
   x += Math.sin(M.time * 1.15 + p.i * 1.7) * 1.3 + Math.sin(M.time * 0.41 + p.i * 0.9) * 0.9; y += Math.cos(M.time * 0.97 + p.i * 2.3) * 1.5 + Math.cos(M.time * 0.33 + p.i * 1.3) * 1.0;
   if (att || (!ball.owner && ball.lastTouch === t)) { const line = offsideLine(s, t) - OFF_M + p.offE; if (x > line) x = line; } /* 68차: 여유 0.8m 고정 → OFF_M − offE (가끔 선을 넘어 미리 나가 있다) */
