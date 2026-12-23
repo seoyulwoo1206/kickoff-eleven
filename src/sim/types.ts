@@ -24,11 +24,13 @@ export interface Player {
   speed0: number; sta: number; kickWind: number; pending: (() => void) | null; feint: number; burst: number; spin: number; spinDir: number;
   /** Phase 5: 퇴장(경기장 밖), 경고 수 */
   off: boolean; yellow: number;
+  /** 오프사이드 선을 넘어 미리 나가 있는 양(m, 68차): 1.5초마다 판단력(rea)에 따라 가끔 0보다 커진다 — `match.ts` `step`이 정하고 `targetFor`·침투가 선 앞 여유에서 뺀다 */
+  offE: number;
 }
 export interface Ball {
   x: number; y: number; z: number; vx: number; vy: number; vz: number;
   owner: Player | null; lastTouch: number; passTarget: Player | null; kicker: Player | null; thru: boolean; shotT: number; /* shotT: 슛이 골문까지 날아가는 시간 어림 (키퍼가 볼 시간) */ /* thru: 스루패스로 찬 공 (구르는 동안 더 먼저 닿는 동료가 있으면 받는 선수를 바꾼다) */
-  shot: number; isShot: boolean; /** 슛 종류(66차, `ball.ts` `shoot`): 0 일반·1 감아차기·2 칩·3 땅볼·4 파워·5 아웃프런트 */ shotK?: number; spin: number; knock: Player | null;
+  shot: number; isShot: boolean; /** 슛 종류(66차, `ball.ts` `shoot`): 0 일반·1 감아차기·2 칩·3 땅볼·4 파워·5 아웃프런트 */ shotK?: number; /** 유효 슈팅으로 센 슛의 번호(68차) — 같은 슛을 두 번 세지 않게 */ otS?: number; spin: number; knock: Player | null;
   /** 패스 시도로 센 킥의 번호(`shot`) (54차): 받았을 때 아직 안 센 킥(머리로 넘김·걷어낸 공을 동료가 받음)이면 시도도 같이 센다 — 성공이 시도보다 많아지지 않게 */
   pa: number;
   /** 땅볼 마찰 배율 (51차): 사람 팀의 땅볼 패스는 `WT`배 — 세게 나가서 받는 자리에선 느려진다. 다른 선수가 건드리거나 뜨면 1 */

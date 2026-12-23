@@ -1,4 +1,4 @@
-import { W, CY } from '../consts';
+import { W, CY, GH, GZ, G as GRAV, SG } from '../consts';
 import { clamp, d, wx } from '../util';
 import { DIFF } from '../../data/teams';
 import type { Sim, Player } from '../types';
@@ -53,7 +53,7 @@ export function gkAI(s: Sim, k: Player, dt: number) {
     if (ball.kicker && ball.kicker.t !== t && ball.shot !== k.lastSave && vlx < -4 && lb <= lk + 0.5 && lb > lk - 1.8 && Math.abs(ball.y - k.y) < 2.9 && ball.z < 2.7) { // 선방 판정
       k.lastSave = ball.shot; const dy0 = Math.abs(ball.y - k.y), sp = Math.hypot(ball.vx, ball.vy), hi = ball.z > 1.6;
       const dy = Math.hypot(dy0, Math.max(0, ball.z - 1.5)); // 손이 닿아야 하는 거리: 가슴(1.5m) 위로 뜬 만큼도 거리다 (구석 위는 어렵고, 정면 높은 공은 쉽다)
-      if (ball.isShot && ball.kicker) M.stats.onT[ball.kicker.t]++; // 골문 안으로 온 슛 = 유효 슈팅
+      if (ball.isShot && ball.kicker && ball.otS !== ball.shot) { const tg = (gx - ball.x) / (ball.vx || 1e-6), yg = ball.y + ball.vy * tg, zg = ball.z + ball.vz * tg - 0.5 * GRAV * SG * tg * tg; if (Math.abs(yg - CY) < GH && zg < GZ) { M.stats.onT[ball.kicker.t]++; ball.otS = ball.shot; } } /* 유효 슈팅 = 골문 안으로 가던 슛(68차): 지금 궤적이 골라인에서 골대 안인가로 센다 — 전엔 키퍼가 손을 뻗어 본 슛을 전부 세어 골문 옆으로 나가던 공(슛의 10%)까지 유효였다 */
       // 선방 확률: 몸 정면(0.6m 안)은 거의 다 막고, 몸을 던져 닿는 한계 R까지 매끈하게 떨어지며, 그 밖은 못 막는다.
       // 예전 식은 0.5m에서 .88 → .68로 뚝 떨어져 몸 옆 1m 공이 셋에 하나 들어가고, 먼 슛 보정 때문에 닿지 않는 구석 공을 막기도 해 들쭉날쭉했다
       const tB = ball.isShot ? clamp((ball.shotT - 0.35) / 0.5, 0, 1) : 0.3; // 날아오는 시간이 길수록 자리를 잡고 더 멀리 몸을 던진다

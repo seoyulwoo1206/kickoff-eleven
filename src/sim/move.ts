@@ -1,7 +1,7 @@
 import { W, H, CY } from './consts';
 import { clamp, wx, angApproach, angDiff } from './util';
 import type { Sim, Player } from './types';
-import { offsideLine } from './ball';
+import { offsideLine, OFF_M } from './ball';
 import { TRAP_UP } from './quick';
 
 /* 움직임 모델: 정지에서 8.5m/s²로 가속(빠를수록 둔해짐), 감속은 11m/s². 회전 속도는 빠를수록 느려 전력질주 중엔 크게 돈다.
@@ -98,7 +98,7 @@ export function targetFor(s: Sim, p: Player, att: boolean, def: boolean) {
   if (!att && p.role === 'DF') { const tr = Q.trap > 0, hold = defLine(lb) + (tr ? TRAP_UP : 0); x = Math.min(Math.max(x, hold + tac.line * 3), Math.max(lb - (tr ? 1 : 3), 6)); } // 오프사이드 트랩(53차): 3초 동안 라인을 9m 끌어올린다 // 수비 라인은 공 거리에 맞춰 올라온다 (공보다는 항상 골 쪽)
   // 제자리에 서 있지 않고 조금씩 움직인다 (걷는 속도의 느린 흔들림 둘을 겹침)
   x += Math.sin(M.time * 1.15 + p.i * 1.7) * 1.3 + Math.sin(M.time * 0.41 + p.i * 0.9) * 0.9; y += Math.cos(M.time * 0.97 + p.i * 2.3) * 1.5 + Math.cos(M.time * 0.33 + p.i * 1.3) * 1.0;
-  if (att || (!ball.owner && ball.lastTouch === t)) { const line = offsideLine(s, t); if (x > line - 0.8) x = line - 0.8; }
+  if (att || (!ball.owner && ball.lastTouch === t)) { const line = offsideLine(s, t) - OFF_M + p.offE; if (x > line) x = line; } /* 68차: 여유 0.8m 고정 → OFF_M − offE (가끔 선을 넘어 미리 나가 있다) */
   const lim = ({ DF: [7, 68], MF: [14, 86], FW: [22, 99], GK: [0, 20] } as Record<string, [number, number]>)[p.role];
   return { x: wx(clamp(x, lim[0], overlap ? 96 : fbUp ? 88 : hy !== null && p.role === 'MF' ? 96 : lim[1]), t), y: clamp(y, 2, H - 2) };
 }

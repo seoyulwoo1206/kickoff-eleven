@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "sim": "tsx tools/simulate.ts"
+    "sim": "tsx tools/simulate.ts",
+    "check": "tsx tools/balance.ts --check --jobs 4"
   },
   "dependencies": {
     "peerjs": "^1.5.4",

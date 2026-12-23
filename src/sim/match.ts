@@ -13,7 +13,7 @@ import { FORMATIONS, type Slot } from '../data/formations';
 import { newInp, readInput, clearPresses, type Inp } from '../input/actions';
 import type { Sim, MatchCfg, Player, Human, HumanCfg, SetPieceType } from './types';
 import { banner, sfx, crowdSwell, shake, xtEv } from './events';
-import { computePred, updateBall, ballControl, runPending, dribbleCut, retarget } from './ball';
+import { computePred, updateBall, ballControl, runPending, dribbleCut, retarget, OFF_P, OFF_E, OFF_T } from './ball';
 import { steer, moveTo, integrate } from './move';
 import { autoCursor, humanUpdate, oursBall } from './human';
 import { teamAI } from './ai/team';
@@ -64,7 +64,7 @@ function makePlayers(s: Sim, squads: [import('../data/squad').SquadDef | null, i
         forcePass: false, forceShot: false, cele: false, hair: lk.hair, skin: lk.skin, look: lk.seed, tone: lk.tone,
         name: d ? d.name : `${T.code} ${NUMS[i]}`, nameEn: d ? d.nameEn : `${T.code} ${NUMS[i]}`, pos: d ? d.pos : f.pos, ovr: d ? overall(d) : Math.round((T.atk + T.def + T.spd) / 3),
         foot: d ? d.foot : 'R', skill: d ? d.skill : 2, attrs: det, def: d,
-        speed0: 0, sta: 1, kickWind: 0, pending: null, feint: 0, burst: 0, spin: 0, spinDir: 1, off: false, yellow: 0,
+        offE: 0, speed0: 0, sta: 1, kickWind: 0, pending: null, feint: 0, burst: 0, spin: 0, spinDir: 1, off: false, yellow: 0,
       };
       // 속력: 개인 능력치(spd 60→6.2m/s, 80→7.0, 99→7.8)가 있으면 그걸로, 없으면 팀 속도
       p.speed0 = p.speed = (6.0 + (det.spd - 60) / 40 * 1.7) * mult * (f.role === 'GK' ? 0.92 : 1);
@@ -157,8 +157,7 @@ export function goal(s: Sim, t: number) {
   for (const q of s.players) { q.pending = null; q.kickWind = 0; }
   M.stops++; M.adv = null;
   if (ball.kicker && ball.kicker.t === t) { // 골 = 유효 슈팅(54차): 키퍼가 손을 뻗어 본 슛은 gkAI가 이미 셌다 — 전엔 여기서 한 번 더 세어 유효 슈팅이 슈팅보다 많았다. 슛이 아닌 공(크로스·굴절)이 들어가면 슈팅으로도 센다
-    const gk = s.team[1 - t].find(q => q.role === 'GK');
-    if (!ball.isShot) { M.stats.shots[t]++; M.stats.onT[t]++; } else if (!gk || gk.lastSave !== ball.shot) M.stats.onT[t]++;
+    if (!ball.isShot) { M.stats.shots[t]++; M.stats.onT[t]++; } else if (ball.otS !== ball.shot) { M.stats.onT[t]++; ball.otS = ball.shot; }
   }
   xtEv(s, 'goal', t, ball.kicker && ball.kicker.t === t ? ball.kicker.num : 0, ball.x, ball.y); // 자책골은 번호 0 (두 팀에 같은 등번호가 있어 상대 선수의 골로 적혔다)
   if (M.so) { M.phase = 'goal'; M.phaseT = 2.0; M.nextKick = 1 - t; M.scorer = ball.kicker; banner(s, 'GOAL!', '', 1500, true); sfx(s, 'goal'); crowdSwell(s, 0.18, 1.5); return; }
@@ -223,6 +222,7 @@ export function step(s: Sim, dt: number) {
   if (M.throwIn) { if (ball.owner !== M.throwIn || M.throwIn.off) M.throwIn = null; else { M.protect = Math.max(M.protect, 0.5); if (M.phase === 'live') M.throwT += dt; } } // 던지기 전엔 뺏을 수 없다
   M.protect = Math.max(0, M.protect - dt); M.react[0] = Math.max(0, M.react[0] - dt); M.react[1] = Math.max(0, M.react[1] - dt);
   for (const p of players) {
+    if (M.phase === 'live' && p.role !== 'GK' && (M.tick + p.i * 7 + p.t * 3) % OFF_T === 0) p.offE = s.rnd() < OFF_P * (1.6 - p.attrs.rea / 100) ? s.rnd() * OFF_E : 0; /* 68차: OFF_T틱(1.5초)마다 — 판단력이 낮을수록 자주, 선을 넘어 미리 나간다(그때 패스가 오면 오프사이드) */
     p.kickCD = Math.max(0, p.kickCD - dt); p.stun = Math.max(0, p.stun - dt); p.tackleCD = Math.max(0, p.tackleCD - dt); p.bodyCD = Math.max(0, p.bodyCD - dt); p.shield = Math.max(0, p.shield - dt); p.callT = Math.max(0, p.callT - dt); p.dumT = Math.max(0, p.dumT - dt); if (p.spT > 0) p.spT = Math.max(0, p.spT - dt); p.runT = Math.max(0, p.runT - dt); p.cutCD = Math.max(0, p.cutCD - dt); p.beatT = Math.max(0, p.beatT - dt); p.reactT = Math.max(0, p.reactT - dt); p.dive = Math.max(0, p.dive - dt); p.lunge = Math.max(0, p.lunge - dt); p.head = Math.max(0, p.head - dt);
     p.feint = Math.max(0, p.feint - dt); p.burst = Math.max(0, p.burst - dt); if (p.spin > 0) { p.spin -= dt; p.dir += p.spinDir * Math.PI * 2 / 0.5 * dt; if (p.spin <= 0) p.spin = 0; }
     if (p.slide > 0) { p.slide -= dt; p.vx *= 1 - 2.5 * dt; p.vy *= 1 - 2.5 * dt; if (p.slide <= 0) { p.slide = 0; p.stun = Math.max(p.stun, 0.45); } }

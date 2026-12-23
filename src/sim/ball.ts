@@ -113,6 +113,8 @@ export function fakeShot(s: Sim, p: Player, h: Human) {
     p.dir = a; p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v; p.burst = Math.max(p.burst, 0.7); p.feint = Math.max(p.feint, 0.3); p.cutCD = Math.max(p.cutCD, CUT_CD); p.shield = Math.max(p.shield, 0.12);
   }, 0.12);
 }
+/** 오프사이드(68차 — 전엔 AI가 늘 선 0.8m 앞에서 멈추고 패스하는 쪽도 선을 넘은 동료를 정확히 걸러 경기당 0.00~0.01번이었다): 선 앞 여유 OFF_M m에서 `Player.offE`를 뺀 자리까지 나간다 — offE는 OFF_T틱(1.5초)마다 확률 OFF_P×(1.6 − rea/100)로 0~OFF_E m(그 밖엔 0). 패스하는 쪽은 선을 0.3 + (1 − vis/100)×OFF_V m 넘은 동료까지는 온사이드로 본다. 바꾸면 `tools/balance.ts`(오프사이드 0.3~1회) */
+export const OFF_M = 0.6, OFF_P = 0.35, OFF_E = 2.2, OFF_V = 2.5, OFF_T = 90;
 /** 팀 t 기준 좌표의 오프사이드 라인 (뒤에서 두 번째 상대 또는 공 위치, 상대 진영에서만) */
 export function offsideLine(s: Sim, t: number) {
   const xs = s.team[1 - t].filter(o => !o.off).map(o => wx(o.x, t)).sort((a, b) => b - a); return Math.max(xs[1] || 0, wx(s.ball.x, t), 52.5);
@@ -189,8 +191,11 @@ function passErr(s: Sim, p: Player, long: boolean) {
   const skill = long ? p.attrs.lp : p.attrs.sp;
   const base = 0.01 + (1 - skill / 100) * 0.09, pr = pressure(s, p);
   const tired = p.sta < 0.4 ? (0.4 - p.sta) * 0.6 : 0;
-  return (s.rnd() - 0.5) * 2 * base * (1 + pr * 0.6 + tired + firstTime(s, p) * 0.5);
+  return (s.rnd() - 0.5) * 2 * base * (1 + pr * 0.6 + tired + firstTime(s, p) * 0.5) * (s.HU[p.t] ? 1 : clamp(1 + (75 - skill) / 100 * AI_PERR, 0.45, 4));
 }
+/** AI 팀의 패스 능력(68차 — 전엔 패스 능력치 95와 55의 승률이 같았다): 방향 오차 ×clamp(1 + (75 − 능력)/100×AI_PERR, 0.45, 4) — 75보다 못하면 크게·잘하면 전보다 정확하게, 세기 오차 ±clamp((85 − 능력)/100, 0, 1)×AI_PW(너무 세거나 약한 공 — 받는 선수가 늦거나 지나친다). 사람 팀은 그대로. 처음엔 오차를 일괄 4배로 했는데 사람 팀을 상대하는 AI의 슈팅이 46 → 26개(flow 12경기)로 줄어 평균 중심으로 바꿨다. 바꾸면 `tools/balance.ts --mirror --groups none,pass` */
+export const AI_PERR = 6, AI_PW = 1.3;
+function passW(s: Sim, p: Player, long: boolean) { return s.HU[p.t] ? 1 : 1 + (s.rnd() - 0.5) * 2 * clamp((85 - (long ? p.attrs.lp : p.attrs.sp)) / 100, 0, 1) * AI_PW; }
 function rot(vx: number, vy: number, a: number): [number, number] { const c = Math.cos(a), si = Math.sin(a); return [vx * c - vy * si, vx * si + vy * c]; }
 /** 띄운 공의 체공 시간: 거리가 멀수록 길게(20m 1.1초·40m 1.7초), 세게 누르면 조금 낮고 빠르게 */
 const loftTime = (q: number, power = 0) => clamp(0.5 + q / 34, 0.85, 1.75) * (1 - 0.12 * power);
@@ -209,10 +214,10 @@ export function passTo(s: Sim, p: Player, m: Player, loft: boolean, power = 0, m
     let L = { x: m.x, y: m.y }, T = 1;
     const gxm = p.t === 0 ? W : 0, cross = mode !== 2 && Math.hypot(gxm - m.x, CY - m.y) < 20 && wx(p.x, p.t) > 66; // 골문 앞 동료에게 올리는 공 = 크로스: 낮고 빠르게, 머리 높이로
     for (let i = 0; i < 3; i++) { T = cross ? clamp(0.42 + q / 40, 0.75, 1.3) : loftTime(q, power) * (mode === 2 ? 0.76 : 1); L = lead(m, T); q = Math.hypot(L.x - p.x, L.y - p.y) || 1; }
-    const dx = L.x - p.x, dy = L.y - p.y, k = loftKick(q, T, cross ? 1.95 : 0.7); p.dir = Math.atan2(dy, dx) + e; const [kx, ky] = rot(dx / q * k.v, dy / q * k.v, e); kick(s, p, kx, ky, k.vz);
+    const dx = L.x - p.x, dy = L.y - p.y, k = loftKick(q, T, cross ? 1.95 : 0.7), pw2 = passW(s, p, true); p.dir = Math.atan2(dy, dx) + e; const [kx, ky] = rot(dx / q * k.v * pw2, dy / q * k.v * pw2, e); kick(s, p, kx, ky, k.vz);
   } else { // 지면: 받는 자리에 11m/s(+세기)로 도착
     const hu = !!HU[p.t]; // 사람 팀(51차): 마찰 `WT`배 — 더 세게 나가서 받는 자리엔 10m/s(+세기 4)로 느려져 도착한다. 걸리는 시간은 전(12.5m/s 도착)과 같다. AI 팀은 11m/s 도착 그대로
-    const g = hu ? groundLead(p, m, mode === 1 ? 12 + power * 3 : 10 + power * 4, WT) : groundLead(p, m, 11 + power * 5), dx = g.x - p.x, dy = g.y - p.y, gv = hu ? clamp(g.v, 16, mode === 1 ? 31 : 28) : Math.min(Math.max(14, g.v), 24); q = Math.hypot(dx, dy) || 1;
+    const g = hu ? groundLead(p, m, mode === 1 ? 12 + power * 3 : 10 + power * 4, WT) : groundLead(p, m, 11 + power * 5), dx = g.x - p.x, dy = g.y - p.y, gv = hu ? clamp(g.v, 16, mode === 1 ? 31 : 28) : Math.min(Math.max(14, g.v), 24) * passW(s, p, false); q = Math.hypot(dx, dy) || 1;
     p.dir = Math.atan2(dy, dx) + e; const [kx, ky] = rot(dx / q * gv, dy / q * gv, e); kick(s, p, kx, ky, 0); if (hu) ball.wt = WT;
   }
   ball.passTarget = m; passAtt(s, p.t);
@@ -325,8 +330,8 @@ export function throughPass(s: Sim, p: Player, ang: number, power = 0, maxR?: nu
   const t = p.t, hu = !!s.HU[t], best = throughPlan(s, p, ang, power, maxR, o);
   if (!best) { if (o.only) passTo(s, p, o.only, false, power); else shortPass(s, p, ang, power, o.sharp ? 0.1 : 0.2, o.sharp); return; } // 뛰어들 동료가 없으면 숏패스로
   if (best.cut && hu) { if (o.only) passTo(s, p, o.only, false, power); else shortPass(s, p, ang, power, o.sharp ? 0.1 : 0.2, o.sharp); return; } // 사람 팀: 가장 나은 공도 상대가 먼저 닿는 선로면(앞이 막혔다) 길게 차 버리지 않고 발밑으로 준다 // 뛰어들 동료가 없으면 숏패스로. 사람 팀: 가장 나은 공도 상대가 먼저 닿는 선로면(앞이 막혔다) 길게 차 버리지 않고 발밑으로 준다
-  const e = passErr(s, p, false) * 0.8;
-  p.dir = best.a + e; kick(s, p, Math.cos(best.a + e) * best.v, Math.sin(best.a + e) * best.v, 0); s.ball.passTarget = best.m; s.ball.thru = true; if (hu) s.ball.wt = WT; passAtt(s, t);
+  const e = passErr(s, p, false) * 0.8, tw = passW(s, p, false);
+  p.dir = best.a + e; kick(s, p, Math.cos(best.a + e) * best.v * tw, Math.sin(best.a + e) * best.v * tw, 0); s.ball.passTarget = best.m; s.ball.thru = true; if (hu) s.ball.wt = WT; passAtt(s, t);
   const h = s.HU[t]; if (h) { h.ctrl = best.m; h.lock = 0.6; }
 }
 /** 스루패스가 구르는 동안: 받기로 한 선수가 상대보다 늦게 닿게 생겼는데, 공이 가는 쪽 앞에 있는 다른 동료가 상대보다 먼저 닿을 수 있으면 그 선수가 받는다 (커서도 넘어간다).
@@ -445,6 +450,8 @@ function weakFoot(p: Player, aimAng: number) { const rel = angDiff(p.dir, aimAng
 /** 슛 종류(66차 — FC 온라인·EA FC 패드·FC 모바일의 조합을 따름): 0 일반(D) · 1 감아차기(Z+D) · 2 칩슛(Q+D, `chipShot`) · 3 땅볼 슛(D 뒤 D 한 번 더) · 4 파워 슛(Q+Z+D) · 5 아웃프런트(C+D).
     감아차기: 느리고 정확, 안으로 휜다. 땅볼: 낮고 조금 빠르며 끝까지 모아도 뜨지 않는다(멀면 땅에 튄다). 파워: 가장 빠르지만 준비 동작이 길고(`PWR_WIND`, 그동안 뺏길 수 있다) 압박·과충전에 약하다.
     아웃프런트: 주발 바깥으로 차 반대로 휜다 — 약발 쪽 각도에서도 약발 감점이 없다. AI는 0·1만 쓴다(난수 소비가 같아 AI끼리 경기는 그대로) */
+/** AI의 흐르는 경기 슛(68차): 조준 = 골문 가운데에서 AI_AIM + n(fin)×AI_AIMF m(포스트는 3.66m), 좌우 오차 ×AI_ERR, 높이 흔들림 ×AI_ZS×(1 + 거리×0.02), 키퍼가 자리를 잡을 시간 `ball.shotT` ÷AI_READ(몸을 던져 닿는 범위와 '시간이 있으면 확실히 막는다' 보정이 준다 — 이게 없으면 유효 슈팅을 줄인 만큼 골이 준다: 골문 안 슛의 골 비율이 24%에서 안 오른다. 키퍼 반응 시간을 늦추는 것은 효과가 없었다). 바꾸면 `tools/balance.ts`(유효 슈팅 비율·골)와 `--mirror --groups none,shot` */
+const AI_AIM = 2.9, AI_AIMF = 0.5, AI_ERR = 1.5, AI_ZS = 1.4, AI_READ = 3;
 export const SHOT_NAME = ['', '감아차기', '칩슛', '땅볼 슛', '파워 슛', '아웃프런트'];
 export function shoot(s: Sim, p: Player, power: number, aimY: number, kindIn: boolean | number = false) {
   let kind = kindIn === true ? 1 : kindIn === false ? 0 : kindIn, finesse = kind === 1;
@@ -463,6 +470,8 @@ export function shoot(s: Sim, p: Player, power: number, aimY: number, kindIn: bo
   }
   let ty = CY + (Math.abs(aimY) > 0.2 ? Math.sign(aimY) * 2.7 : (kp.y < CY ? 1 : -1) * 2.4); // 조준 없으면 키퍼 반대쪽 포스트 안쪽
   const volley = ball.z > 0.4;
+  const aiS = !HU[t] && !M.so && !(M.spType === 'penalty' && M.protect > 0); /* 68차: AI의 흐르는 경기 슛 — 결정력만큼 구석을 노리고, 오차·높이가 커서 골문을 벗어나기도 한다(전엔 슛의 72%가 골문 안·1%만 밖으로 나갔고, 결정력 95와 55의 승률이 같았다) */
+  if (aiS) ty = CY + Math.sign(ty - CY) * (AI_AIM + n(A.fin) * AI_AIMF);
   if (M.spType === 'freekick' && M.protect > 0.3) { finesse = true; kind = 1; } // 프리킥은 감아찬다
   const low = kind === 3, pwr = kind === 4, out = kind === 5;
   if ((finesse || out) && HU[t]) ty += Math.sign(ty - CY) * FIN_WIDE; /* 휘는 슛은 포스트에 더 붙여 노린다 (사람만) */
@@ -474,12 +483,12 @@ export function shoot(s: Sim, p: Player, power: number, aimY: number, kindIn: bo
   if (out) err *= 0.85; if (pwr) err *= (0.85 + Math.max(0, dist - 16) * 0.03) * (1 + pressure(s, p) * 0.7); /* 파워 슛은 16m 밖에서 거리만큼 더 흔들린다 */
   if (finesse) err *= HU[t] ? 0.5 : 0.7; if (volley) err *= 1.6; else err *= 1 + firstTime(s, p) * 0.6; // 원터치 슛(52차): 굴러온 공을 바로 차면 조금 덜 정확하다
   if (p.sta < 0.4) err *= 1 + (0.4 - p.sta) * 0.8;
-  if (!HU[t]) err *= DIFF[M.diff].err;
-  ty = clamp(ty + err, CY - GH - 1.5, CY + GH + 1.5);
+  if (!HU[t]) err *= DIFF[M.diff].err * (aiS ? AI_ERR : 1);
+  ty = clamp(ty + err, CY - GH - (aiS ? 5 : 1.5), CY + GH + (aiS ? 5 : 1.5));
   const sp = (19 + 16 * power) * (0.92 + n(A.pow) * 0.1) * (finesse ? (HU[t] ? 0.88 : 0.85) : out ? 0.93 : low ? 1.04 : pwr ? 1.17 : 1) * (volley ? 1.08 : 1), dx = gx - ball.x, dy = ty - ball.y, q = Math.hypot(dx, dy);
   // 높이: 골라인을 지날 때의 목표 높이 zt를 정하고 거기 맞는 vz를 역산한다. 세게 찰수록 높고 들쭉날쭉(풀파워는 크로스바를 넘기도), 결정력이 좋으면 덜 흔들린다.
   // 예전 식 vz=1+power×4×(.3~.9)는 중력 22에서 최고 높이가 8~75cm라 전부 깔아 차는 슛이었다
-  let zt = 0.3 + power * 1.1 + (s.rnd() * 2 - 1) * (0.45 + power * 0.55) * (1.45 - A.fin / 100 * 0.6); if (power > 0.85) zt += (power - 0.85) * 1.4; if (finesse) zt = (HU[t] ? 1.15 : 0.9) + s.rnd() * 0.9; if (volley) zt += 0.3;
+  let zt = 0.3 + power * 1.1 + (s.rnd() * 2 - 1) * (0.45 + power * 0.55) * (1.45 - A.fin / 100 * 0.6) * (aiS ? AI_ZS * (1 + dist * 0.02) : 1); if (power > 0.85) zt += (power - 0.85) * 1.4; if (finesse) zt = (HU[t] ? 1.15 : 0.9) + s.rnd() * 0.9; if (volley) zt += 0.3;
   if (low) zt = 0.1 + s.rnd() * 0.32; else if (pwr) zt = 0.5 + s.rnd() * 1.1 + Math.max(0, power - 0.8) * 5 * s.rnd(); else if (out) zt = 0.7 + s.rnd() * 0.9;
   zt = Math.max(0.05, zt);
   let T = q / sp; T = q / (sp * (1 - (0.05 + 0.0038 * sp) * T * 0.5)); // 공기저항으로 조금 늦게 도착
@@ -493,7 +502,7 @@ export function shoot(s: Sim, p: Player, power: number, aimY: number, kindIn: bo
   else if (finesse) { curl = -curlDir * cs * kc; aOff = curlDir * cs * Math.min(0.3, 0.5 * kc * T * T / q); }
   else if (out) { const ko = kc + 0.7; curl = curlDir * cs * ko; aOff = -curlDir * cs * Math.min(0.3, 0.5 * ko * T * T / q); }
   const a0 = Math.atan2(dy, dx) + aOff;
-  p.dir = a0; kick(s, p, Math.cos(a0) * sp, Math.sin(a0) * sp, vz, curl); ball.isShot = true; ball.shotK = kind; xtEv(s, 'shot', p.t, p.num, p.x, p.y); ball.shotT = dist / sp;
+  p.dir = a0; kick(s, p, Math.cos(a0) * sp, Math.sin(a0) * sp, vz, curl); ball.isShot = true; ball.shotK = kind; xtEv(s, 'shot', p.t, p.num, p.x, p.y); ball.shotT = dist / sp / (aiS ? AI_READ : 1);
   kp.reactT = (HU[1 - t] ? 0.3 - n(kp.attrs.rea) * 0.08 : (0.32 - n(kp.attrs.rea) * 0.08) / DIFF[M.diff].gk) * (dist < 12 ? 0.8 : 1); // 키퍼 반응 지연
   M.stats.shots[t]++;
   if (dist < 30) crowdSwell(s, 0.1, 1.2);

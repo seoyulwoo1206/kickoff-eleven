@@ -8,7 +8,7 @@
 - `npm run dev`(5173) · `npm run build` → `dist/` · `npm run typecheck` · `npm run sim`(헤드리스 AI vs AI)
 - 로컬 확인: `.claude/launch.json`의 `kickoff`(개발 서버)·`dist`(빌드본, 4173)
 - 헤드리스 도구: `npx tsx tools/<이름>.ts …`(목록은 `docs/tools.md`). `tsx -e`는 이 환경에서 멈추니 스크립트 파일로 돌릴 것
-- 결정론 확인: `npx tsx tools/simulate.ts 6 300 KOR BRA --seed 1`
+- 결정론 확인: `npx tsx tools/simulate.ts 6 300 KOR BRA --seed 1` · 배포 전 검사: `npm run check`(균형 지표 범위 + 결정론 — 배포 워크플로도 빌드 전에 돌린다)
 - 배포: `main`에 push하면 GitHub Actions가 빌드해 GitHub Pages에 올린다(https://seoyulwoo1206.github.io/kickoff-eleven/ , 공개 저장소 `seoyulwoo1206/kickoff-eleven`). **push가 곧 배포이므로 push 전에 매번 사용자 확인**
 
 ## 지킬 규칙
@@ -77,11 +77,11 @@ PLAN.md PROGRESS.md  계획 · 차수별 기록(한 일·확인한 방법·남�
 ## 무엇을 바꾸면 무엇을 돌리나 (자주 쓰는 것)
 | 바꾼 것 | 도구 |
 |---|---|
-| 아무 시뮬 숫자 | `simulate`(결정론) · `league 60 300` · `keys`(전부 60/60) · `audit`(이상 0) |
+| 아무 시뮬 숫자 | `simulate`(결정론) · `balance`(국가대표 200 + 클럽 200) · `keys`(전부 60/60) · `audit`(이상 0) · `npm run check` |
 | 조작·물리 | `bench --seeds 4 --n 80` · `flow --n 8` · `feel` |
 | 드리블·태클·몸싸움 | `diagnose` · `hold` · `dribble` · `solo` |
 | 패스·스루·크로스·스로인 | `passes` · `thruline` · `cross` · `throwin` · `intercept` |
 | 슛·키퍼·공중볼 | `shots` · `aerial` |
-| 대형·AI | `line` · `shape` · `support` · `counter` · `attack` |
+| 대형·AI | `line` · `shape` · `support` · `counter` · `attack` · `balance --gap 6`(강팀 승률) · `balance --mirror`(능력치 민감도) |
 | xT·평점 | `xt` · `rating` |
 | 선수단·클럽 데이터 | `validate-data` · `validate-clubs` · `gen-squad-index` |

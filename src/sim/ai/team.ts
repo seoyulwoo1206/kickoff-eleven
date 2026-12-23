@@ -167,7 +167,7 @@ export function teamAI(s: Sim, t: number, dt: number) {
     if (dd && M.wall.includes(p)) { steer(p, 0, 0, dt); p.dir = Math.atan2(M.setY - p.y, M.setX - p.x); continue; } // 벽은 찰 때까지 서 있는다
     if (p.runT > 0 && (att || (!own && ball.lastTouch === t))) { // 침투 지시: 지시 방향으로 질주하되 오프사이드 라인 안에서
       const line = offsideLine(s, t); let tx = p.x + Math.cos(p.runDir) * 12, ty = clamp(p.y + Math.sin(p.runDir) * 12, 2, H - 2);
-      if (wx(tx, t) > line - 0.4) tx = wx(line - 0.4, t);
+      { const pl = line + p.offE; if (wx(tx, t) > pl - 0.4) tx = wx(pl - 0.4, t); } /* 68차: 침투도 가끔 선을 넘어 미리 나간다 */
       moveTo(p, tx, ty, 1.2, dt); continue;
     }
     if (p === chaser) {

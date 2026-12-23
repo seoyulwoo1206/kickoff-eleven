@@ -32,3 +32,10 @@
 ## 디버그
 
 - 디버그: 경기 단위 통계는 `tools/simulate.ts`. 패스·슛 성공률 같은 상황 시험은 `createMatch`로 시뮬을 만들어 `step` 루프를 돌리는 tsx 스크립트를 scratchpad에 쓰면 됨(브라우저 불필요)
+
+## 68차: 균형 측정·배포 전 검사
+
+- `tools/balance.ts [--n 200] [--seed 1] [--jobs 10] [--pool nat|club|both] [--gap 6] [--diff normal] [--json 파일]` 같은 시드의 무작위 짝으로 국가대표 n경기 + 클럽 n경기(AI끼리 5분): 골(±표준오차)·슈팅·유효 슈팅 비율·패스·파울·오프사이드·카드·무승부, 전력차(선발 평균 차) 0~2 / 3~5 / 6+의 강팀 승·무·패. 짝과 경기 시드는 (시드, 풀, 경기 번호)로만 정해져 `--jobs`를 바꿔도 결과가 같다. `--gap 6` = 전력차 6 이상인 짝만(강팀 승률은 이걸로 잴 것). AI·슛·패스·태클 숫자를 바꾸면 전후로 돌릴 것.
+- `tools/balance.ts --mirror [--groups none,pass,shot,…]` 능력치 민감도: 같은 팀끼리 붙이고 한쪽만 묶음 하나(pass·shot·tackle·gk·speed·dribble·body·react)를 95, 반대쪽을 55로 — 올린 쪽의 승·무·패와 골. `none`이 0에서 얼마나 흔들리는지(±5%p쯤)를 같이 볼 것.
+- `npm run check`(= `tools/balance.ts --check --jobs 4`) 배포 전 검사: 무작위 짝 40 + 40경기의 골·유효 슈팅 비율·파울·패스 성공률과 전력차 6 이상 짝 50 + 50경기의 강팀 승·패 비율이 `RANGES` 안인지, 같은 시드의 경기를 다시 돌려 선수 위치·점수 해시가 같은지(결정론). 벗어나면 exit 1. `.github/workflows/deploy.yml`이 빌드 전에 돌려 실패하면 배포하지 않는다. 균형을 일부러 바꾸면 `RANGES`도 같이 고칠 것. 오프사이드는 범위에 없다(목표 미달 — `docs/rules-ball.md` 68차).
+

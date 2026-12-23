@@ -3,9 +3,10 @@ import { d, wx, clamp } from '../util';
 import { DIFF } from '../../data/teams';
 import type { Sim, Player } from '../types';
 import { sfx, puff } from '../events';
-import { gain, knockOn, passTo, throughPass, chipShot, shoot, slideTackle, leadPos, laneRisk, offsideLine, queueKick, n, throwTo, throwPick, kick, setKick, chainOf, chainAdd, CHAIN_TK } from '../ball';
+import { gain, knockOn, passTo, throughPass, chipShot, shoot, slideTackle, leadPos, laneRisk, offsideLine, queueKick, n, throwTo, throwPick, kick, setKick, chainOf, chainAdd, CHAIN_TK, OFF_V } from '../ball';
 import { steer } from '../move';
 import { cornerAim } from '../quick';
+import { foulCommitted } from '../rules';
 
 export function tryTackle(s: Sim, p: Player, own: Player | null, rate: number) {
   const { M, HU, INP, ball } = s;
@@ -40,6 +41,7 @@ export function tryTackle(s: Sim, p: Player, own: Player | null, rate: number) {
     if (soft && !loose && s.rnd() < 0.5) return; // 공이 발에 붙어 있으면 절반은 지켜본다 (덤비지 않고 기다림)
     p.lunge = 0.3;
     if (s.rnd() < r * (hc ? 1.35 : 1)) { gain(s, p); own.stun = 0.45; own.kickCD = 0.5; sfx(s, 'tackle'); }
+    else if (s.rnd() < FOUL_T * (front ? 1 : side ? 1.6 : 3) * (1.3 - n(p.attrs.stk) * 0.6) * (rush ? 1.5 : 1)) { own.stun = Math.max(own.stun, 0.5); p.stun = Math.max(p.stun, 0.3); foulCommitted(s, p, own, false, !front && !side && rush); } /* 68차: 빗나간 태클이 발을 건다 — 뒤에서 3배·옆에서 1.6배, 태클 능력이 낮을수록 잦다. 전엔 파울이 슬라이딩에서만 나 경기당 0.25번이었다 */
     else if (hc && (!HU[p.t] || HU[p.t]!.ctrl !== p)) { const os = Math.hypot(own.vx, own.vy), fast = clamp((os - 7.8) / 0.7, 0, 1); p.stun = Math.max(p.stun, (rush ? 0.26 : 0.14) - 0.055 * fast); chainAdd(s, own, p); if (os > 2 && (own.vx * (p.x - own.x) + own.vy * (p.y - own.y)) / (os * (q || 1)) < 0.6) p.beatT = Math.max(p.beatT, 0.45 - 0.17 * fast); } // 43차: 아주 빠른 드리블러(7.8 → 8.5m/s)에겐 틈을 덜 준다 — 같은 틈이면 빠른 공격수만 유독 잘 빠져나갔다(공격수 78% vs 미드필더 38%) // 헛디딘 뒤의 틈(.26/.14·.45)은 그대로 — 43차에 .2/.1·.3으로 줄여 봤더니 미드필더의 헛다리 돌파가 38 → 2%로 무너졌다 // 발을 뻗었다 실패하면 잠깐 중심을 잃는다(제칠 틈). 드리블러가 수비 쪽이 아닌 방향(53° 넘게 비껴)으로 움직이고 있었으면 0.45초 역동작(추격 0.9배·다음 태클 절반) — 수비에게 곧장 달려드는 드리블엔 안 걸린다(걸면 직진 돌파 8 → 18%)
   }
   else if (q < 3.2 && !HU[p.t] && s.rnd() < rate * 0.02 && (own.kickCD > 0 || Math.hypot(own.vx, own.vy) > 6)) { // AI 슬라이딩: 공이 발에서 떨어졌을 때만, 앞에서
@@ -47,6 +49,10 @@ export function tryTackle(s: Sim, p: Player, own: Player | null, rate: number) {
     if (front) slideTackle(s, p, Math.atan2(ball.y - p.y, ball.x - p.x));
   }
 }
+/** AI의 서서 하는 태클이 빗나갔을 때 파울이 될 기본 확률(68차). 바꾸면 `tools/balance.ts`(파울 1~2회) */
+const FOUL_T = 0.004;
+/** AI 패스 고르기의 흔들림(68차): 점수에 ±clamp((88 − 시야)/100, 0, 1)×AI_VIS/2 */
+const AI_VIS = 9;
 export interface PassChoice { p: Player; score: number; loft: boolean; thru: boolean; }
 /** AI 코너킥(49차): 니어 포스트·파 포스트·페널티 스폿 앞 중 한 곳(±1.6m 흩어짐)으로 띄운다 — 사람 팀 세트피스와 같은 식(`setKick` loft), 떨어질 자리에 먼저 닿을 동료가 받는다.
     (가장 열린 동료를 정확히 겨냥하게 했더니 코너킥의 35%가 골이었다.) 박스에 동료가 없으면 false (평소 패스로) */
@@ -63,7 +69,7 @@ function aiCorner(s: Sim, p: Player) {
 }
 export function bestAIPass(s: Sim, p: Player): PassChoice | null {
   let best: PassChoice | null = null, bs = -1e9;
-  const line = offsideLine(s, p.t), st = s.M.tac[p.t].style, maxQ = 24 + p.attrs.vis * 0.22; // 시야가 좋을수록 먼 동료도 본다
+  const line = offsideLine(s, p.t) + (1 - p.attrs.vis / 100) * OFF_V, st = s.M.tac[p.t].style, maxQ = 24 + p.attrs.vis * 0.22; /* 68차: 시야가 나쁠수록 선을 조금 넘은 동료를 온사이드로 본다(전엔 정확히 걸러 오프사이드가 없었다) */ // 시야가 좋을수록 먼 동료도 본다
   for (const m of s.team[p.t]) {
     if (m === p || m.role === 'GK' || m.off || wx(m.x, p.t) > line + 0.3) continue;
     const L = leadPos(p, m), q = Math.hypot(L.x - p.x, L.y - p.y); if (q < 5 || q > maxQ) continue;
@@ -73,7 +79,7 @@ export function bestAIPass(s: Sim, p: Player): PassChoice | null {
     const run = (m.vx * (p.t === 0 ? 1 : -1)) > 3 && prog > 4 && open > 4;
     const deep = wx(L.x, p.t) > 70 ? 0.6 : 0; // 상대 진영 깊숙이 넣는 패스 가산
     const wideB = st === 'wide' && Math.abs(L.y - CY) > 18 && wx(L.x, p.t) > 60 ? 0.8 : 0;
-    const sc = fwd * (st === 'counter' ? 1.5 : st === 'possession' ? 0.7 : 1) + Math.min(open, 8) / 5 * (st === 'possession' ? 1.5 : 1) - (loft ? risk * 0.5 : risk * 1.5) * (st === 'possession' ? 1.4 : 1) - q / 45 + (run ? 0.9 : 0) + deep * (st === 'counter' ? 2 : 1) + wideB - (prog < -6 ? 1 : 0); // 6m 넘게 뒤로 가는 패스는 감점
+    const sc = fwd * (st === 'counter' ? 1.5 : st === 'possession' ? 0.7 : 1) + Math.min(open, 8) / 5 * (st === 'possession' ? 1.5 : 1) - (loft ? risk * 0.5 : risk * 1.5) * (st === 'possession' ? 1.4 : 1) - q / 45 + (run ? 0.9 : 0) + deep * (st === 'counter' ? 2 : 1) + wideB - (prog < -6 ? 1 : 0) + (s.rnd() - 0.5) * clamp((88 - p.attrs.vis) / 100, 0, 1) * AI_VIS; /* 68차: 시야가 나쁠수록 고르는 패스가 들쭉날쭉(가장 좋은 패스를 놓친다) */ // 6m 넘게 뒤로 가는 패스는 감점
     if (sc > bs) { bs = sc; best = { p: m, score: sc, loft, thru: run && !loft }; }
   }
   return best;

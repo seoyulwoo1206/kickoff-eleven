@@ -26,6 +26,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # 배포 전 검사(68차): AI끼리 경기의 골·유효 슈팅·파울·패스·강팀 승률이 범위 안인지와 결정론 — 벗어나면 여기서 멈춰 배포하지 않는다 (범위는 tools/balance.ts RANGES)
+      - name: Balance and determinism check
+        run: npm run check
       # 서비스 워커 캐시 이름을 커밋 해시로 바꿔 배포마다 옛 캐시가 지워지게 한다
       - name: Stamp service worker cache name
         run: sed -i "s/ko11-v[0-9A-Za-z]*/ko11-v${GITHUB_SHA::8}/" public/sw.js
