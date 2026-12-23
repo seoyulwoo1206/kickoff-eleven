@@ -1,0 +1,13 @@
+# 규칙 — 입력·커서·사람 조작
+
+> 원래 `CLAUDE.md` 한 파일에 있던 내용을 주제별로 옮긴 것이다(2026-12-23). 글 속의 "위 파일 구조"는 `docs/structure.md`, "게임 규칙 절"은 `docs/rules-*.md`, "측정값"은 `docs/measurements.md`, "알려진 개선 과제"는 `docs/notes.md`·`docs/chars.md`를 가리킨다. 목차는 `CLAUDE.md`.
+
+- 입력 주의: pass/lob/shoot은 떼는 틱에 실행되므로 `humanUpdate`의 노크온 판정(`anyPress`)에 `I.rel.*`가 반드시 들어 있어야 한다 — 빠지면 질주 중 패스가 안 나간다(`tools/keys.ts`로 확인). 나한테 오는 패스(`ball.passTarget === p`)는 질주 키 없이도 1.24배로 받으러 간다
+- 패스 세기: 키보드 pass/lob은 떼는 순간(`I.rel`) 누른 시간이 power(숏 도착 11→16m/s·거리 가산, 롱 35→65m). through도 51차부터 떼는 순간·누른 시간이 세기(전엔 press, sprint 누른 채면 빠른 공)
+- 입력 액션(공격 / 수비 — FC 온라인식, 26차): `pass`(S) 짧은패스 / 커서 전환(길게 = 뒤쪽 수비수), `lob`(A) 롱패스·크로스 / 슬라이딩, `through`(W) 스루 / 골키퍼 나오기(누른 채), `shoot`(D) 슛(길게 파워) / 태클(탭)·압박(누른 채), `chip`(Z) 누른 채 슛 = 감아차기·탭(떼는 순간, 그동안 슛을 안 눌렀으면 `h.zUsed`) = 칩슛, `run`(Q) 누른 채 패스 = 주고 뛰기(50차)·탭 = 침투 요청(스틱·없으면 얼굴 방향 동료, `triggerRun`: `runT` 3초 골 쪽 대각선 `runDir`, teamAI가 오프사이드 라인 0.4m 안에서 멈춤, 숏 +.8·스루 +1.5 우대, 노란 화살표)·누른 채 슛 = 칩슛(`h.mod` 2) / 동료 압박(`h.pressT` 2.5초: 추격 ×1.15·태클 ×1.3·커버도 맞붙음, 빨간 점선 화살표)·누른 채(.2초+) = 세컨드 디펜더(`h.second`), `gkRush`(X) 개인기 / 골키퍼 나오기, `sprint`(E) 질주, `switch`(Shift) 치달 / 뒤쪽 수비수, `jockey`(C) 동료 호출(49차 — 가까운 동료가 받으러 온다) / 자세 낮춰 따라붙기. 패스·롱패스는 떼는 순간 나가므로 우리 공일 때(`oursBall`) 누른 것만 유효(`h.armP/armL`, `step`이 매 틱 갱신·`setPiece`가 초기화) — 수비 때 누른 전환·슬라이딩 키를 공을 뺏은 뒤 떼도 패스가 안 나간다. 수비의 전환·슬라이딩은 우리 편이 공을 갖고 있거나 우리 편에게 가는 패스 중(`inbound`)엔 안 걸린다(미리 누른 패스). `INP[0]`은 로컬 P1(키보드/터치/패드), `INP[1]`은 로컬 P2 또는 온라인 게스트 입력
+- 커서는 공을 잡은 우리 선수에게 무조건(`gain`·`autoCursor`, 키퍼 포함). 키퍼를 조작 중에 공을 잃으면 가장 가까운 필드 선수로. 동료가 터치해 흘린 공(`ball.knock`)도 그 선수로. 킥오프 키커는 공 건너편(상대 쪽 0.75m)에 서서 자기 진영을 보고 짝은 공을 본다(1222-H — 그 전엔 이 줄이 주석 뒤에 붙어 실행되지 않았다). 오버레이 `toScreen(x, y, 높이)` 순서 주의
+- 패스 중 커서(FIFA식): 차는 순간 받는 선수로 커서가 넘어가고(`passTo`/`throughPass`에서 h.ctrl=m), 공이 2.5m 밖에 있는 동안은 `assistDir`가 97% 자동으로 공을 향해 뛰게 하며 그 안부터 스틱이 섞인다. 패서는 동료에게 가는 공을 건드리지 않음(`ballControl`)
+- 이동 어시스트: `assistDir`가 조작 방향에 공 쪽 방향을 섞음 (나한테 오는 패스 55~95%, 흐르는 공은 거리·방향에 따라 0~80%, 상대 볼 소유 땐 0~55%). 공 반대쪽 의도는 존중. 손 놓으면 10m 안 루즈볼은 자동 추적, 4.5m 안 상대는 천천히 따라붙음
+- 사람 조작: `humanUpdate` (공격: shortPass/longPass/throughPass/shoot/chipShot, 수비: standTackle/slideTackle/switchPlayer/압박/세컨드 디펜더/GK 돌진), `autoCursor`(공 근처 선수로 자동 전환)
+- 커서 전환(`pickSwitch`, 수비 때): pass 탭=공에 가장 가까운 선수(`switchPlayer`), `switch`(Shift)·pass 0.32초 길게=`switchBack`(공에서 우리 골 쪽으로 min(거리×.5, 18)m 내려간 지점에 가장 가까운 골 쪽 선수). 1.2초(`h.swT`) 안에 다시 누르면 `h.swSeen`에 있는 선수는 건너뜀. `backTarget`은 누가 될지만 계산 — `scene.ts` 오버레이가 수비 중 빈 화살표로 표시
+- 옵션: `optTempo`(TEMPO 배율, `runSteps`에서 시뮬 dt에 곱하고 `step`의 경기 시계는 `dt/M.tempo`로 실제 시간 유지), `optCursor`(기본 manual: 패스 받을 때·공 뺏긴 직후 한 번·수비 때 pass 키(`switchPlayer`→`nearestToBall`)만 전환. auto는 `autoCursor`에서 조작 중이면 전환 여유 .6초). 저장값은 v2 플래그가 있을 때만 auto 유지. 온라인은 호스트 템포를 cfg로 전달
