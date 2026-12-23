@@ -5,8 +5,8 @@
 ## 동작
 
 - PeerJS 방 코드 방식. 호스트 peer id는 `ko11-<4글자>`. `netHost`/`netJoin`/`setupConn`/`onNetData`.
-- 호스트 권한: 호스트만 `step`을 돌리고(`simTick` 60Hz 타이머, 렌더와 분리) 2틱마다 `makeSnap` 스냅샷(`t:'s'`)을 보냄. 게스트는 `INP[0]`을 60Hz 타이머로 `t:'i'`(이동 벡터 + down/press/rel 비트)로 보내고, 받은 스냅샷을 `netInterp`가 호스트 시계 기준 80ms 전으로 보간(`applySnap`)해서 그림.
-- 배너·효과음·관중 환호·경기 종료는 호스트가 `t:'ev'`로 보냄 (`banner`/`sfx`/`crowdSwell` 안의 `netEv`). 일시정지·재개·나가기는 양쪽 다 보낼 수 있음.
+- 호스트 권한: 호스트만 `step`을 돌리고(`main.ts`의 60Hz `setInterval` → `runSteps`, 렌더와 분리 — `simTick`이라는 이름은 지금 코드에 없다) 2틱마다 `makeSnap` 스냅샷(`t:'s'`)을 보냄. 게스트는 `INP[0]`을 60Hz 타이머로 `t:'i'`(이동 벡터 + down/press/rel 비트)로 보내고, 받은 스냅샷을 `netInterp`가 호스트 시계 기준 80ms 전으로 보간(`applySnap`)해서 그림.
+- 배너·효과음·관중 환호·경기 종료는 호스트가 `t:'ev'`로 보냄 (시뮬은 `s.ev`에 push만 하고 `main.ts` `applyLocalEv`가 처리하면서 게스트에 중계한다 — `netEv`라는 이름은 지금 코드에 없다). 일시정지·재개·나가기는 양쪽 다 보낼 수 있음.
 - 호스트 = 팀 0(왼쪽), 게스트 = 팀 1. `LOCAL()`이 로컬 사람의 팀 인덱스. 로비에서 팀 선택은 `t:'lobby'`로 동기화, 경기 시간은 호스트가 정함.
 - 온라인 중엔 창 포커스를 잃어도 일시정지하지 않음(탭이 숨겨질 때만).
 
