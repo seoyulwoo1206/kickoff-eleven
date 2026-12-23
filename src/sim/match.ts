@@ -90,7 +90,8 @@ export function kickoff(s: Sim, kt: number) {
     if (p.role !== 'GK') { const fr = p.t === kt ? 51.3 : 50.3; x = Math.min(fr, fr - (46 - x) * (p.t === kt ? 0.68 : 0.72)); const dx = x - CX, dy = y - CY, q = Math.hypot(dx, dy); if (q < 10) { if (q < 0.5) { x = CX - 10; y = CY; } else { x = CX + dx / q * 10; y = CY + dy / q * 10; } } }
     p.x = wx(x, p.t); p.y = y; p.vx = p.vy = 0; p.dir = p.t === 0 ? 0 : Math.PI; p.kickCD = 0; p.stun = 0; p.holdT = 0; p.forcePass = false; p.dive = 0; p.lunge = 0; p.head = 0; p.atFeet = false; p.cele = false; p.spT = 0; p.dumT = 0; }
   const fw = team[kt].filter(p => p.role !== 'GK' && !p.off), tk = fw[fw.length - 2] ?? fw[0], mate = fw[fw.length - 1] ?? fw[0];
-  tk.x = wx(51.7, kt); tk.y = CY; if (mate !== tk) { mate.x = wx(51.3, kt); mate.y = CY + (mate.by < CY - 0.5 ? -10.3 : 10.3); } // 짝은 하프라인 위 서클 바로 밖 (옆으로 주는 패스를 받는 자리) tk.dir = kt === 0 ? Math.PI : 0; mate.dir = tk.dir; // 킥오프 두 선수는 자기 진영을 본다
+  tk.x = wx(CX + 0.75, kt); tk.y = CY; tk.dir = kt === 0 ? Math.PI : 0; /* 키커는 공 건너편(상대 쪽 0.75m)에 서서 자기 진영을 본다 — 방향키 없이 누른 패스는 뒤의 동료에게 간다. 전엔 이 줄이 주석 뒤에 붙어 실행되지 않아 상대 골을 보고 섰다 */
+  if (mate !== tk) { mate.x = wx(51.3, kt); mate.y = CY + (mate.by < CY - 0.5 ? -10.3 : 10.3); mate.dir = Math.atan2(CY - mate.y, CX - mate.x); } /* 짝은 하프라인 위 서클 바로 밖(옆으로 주는 패스를 받는 자리)에서 공을 본다 */
   placeBall(s, CX, CY); ball.owner = tk; ball.lastTouch = kt; M.setTaker = null; M.wall = []; M.spots = null; M.overT = 0;
   // 킥오프는 패스로 시작한다: 키커는 찰 때까지 제자리(몰고 나갈 수 없다 — 사람은 방향만 돌리고 패스·롱패스·스루, 8초 넘기면 가까운 동료에게), 상대는 찰 때까지 센터서클 밖
   M.dead = tk; M.deadT = 0; M.deadR = 9.15; M.setX = CX; M.setY = CY; M.spType = null; M.setAim = false; M.aimMan = null;

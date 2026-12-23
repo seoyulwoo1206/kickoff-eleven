@@ -94,8 +94,8 @@ export class PlayerModel {
       for (let k = 0; k < A.count; k++) { let x = A.getX(k); const y = A.getY(k); let z = A.getZ(k); const t = Math.pow(clamp((-y - 0.05) / 0.95, 0, 1), 1.4); z *= 1 - 0.3 * t; x = x * (1 - 0.16 * t) + 0.1 * t * (x > 0 ? 1 : 0.3); x *= x > 0 ? 0.97 : 1.06; A.setXYZ(k, x, y, z); }
       g.scale(0.1, 0.128, 0.092); g.computeVertexNormals(); return g; });
     const ch = charFor(p.look >>> 0, { style, beard: ov ? ov.beard === 2 : (() => { const b = lookBit(p.look, 0); return b >= 0.78 && b < 0.88 && !(nat && ['KOR', 'JPN', 'CHN', 'PRK'].includes(nat)); })() /* 수염 메시는 덥수룩한 턱수염(2)만 — 까칠한 수염·콧수염은 얼굴 그림에 그린다(`chars.ts` `faceTexFor`) */, tone: p.tone ?? 1, nat, feat: { seed: p.look >>> 0, face: ov?.face, brow: ov?.brow, eyes: ov?.eyes, nose: ov?.nose, lips: ov?.lips, fringe: ov?.fringe, sides: ov?.sides }, nameEn: p.def?.nameEn }); /* 67차: 사실적인 몸·머리 묶음(`chars.ts`)이 있으면 그것을 쓴다 */
-    const headM = new THREE.Mesh(headG, mat('face' + [skin, p.hair, p.look, hairline, ov ? ov.beard : -1].join(), () => new THREE.MeshLambertMaterial({ map: faceTexture(skin, p.hair, p.look, p.tone, hairline, ov?.beard) }))); headM.castShadow = true;
-    this.head.position.y = HEAD_Y; if (!ch) this.head.add(headM); this.torso.add(this.head); // 목·귀·코는 몸 메시에 (머리 뼈에 매달림)
+    if (!ch) { const headM = new THREE.Mesh(headG, mat('face' + [skin, p.hair, p.look, hairline, ov ? ov.beard : -1].join(), () => new THREE.MeshLambertMaterial({ map: faceTexture(skin, p.hair, p.look, p.tone, hairline, ov?.beard) }))); headM.castShadow = true; this.head.add(headM); } /* 사실적인 몸을 쓰면 예전 머리(얼굴 그림 한 장)는 만들지 않는다 — 안 보이는데 경기 시작 때 22장을 그리고 있었다 */
+    this.head.position.y = HEAD_Y; this.torso.add(this.head); // 목·귀·코는 몸 메시에 (머리 뼈에 매달림)
     if (!ch && style !== 0) {
       const cap = (rx: number, ry: number, rz: number, th: number, tilt = 0.52, dx = -0.006, dy = 0.004) => { const g = new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI * th); g.scale(rx, ry, rz); g.rotateZ(tilt); g.translate(dx, dy, 0); return g; };
       const hairM = new THREE.Mesh(merged('hair3' + style, () => style === 1 ? [cap(0.1045, 0.1315, 0.096, 0.425, 0.5, -0.004, 0.002)]
@@ -111,7 +111,8 @@ export class PlayerModel {
     for (const s of [-1, 1]) { const a = new THREE.Bone(), f = new THREE.Bone(); a.position.set(0, ARM_Y, s * ARM_Z * bq); f.position.y = -UARM; a.add(f); this.torso.add(a); this.arm.push(a); this.fore.push(f); }
     for (const s of [-1, 1]) { const t = new THREE.Bone(), sh = new THREE.Bone(), ft = new THREE.Bone(); t.position.set(0, 0, s * LEG_Z * bq); sh.position.y = -THIGH; ft.position.set(FOOT_X, -SHIN + FOOT_Y, 0); sh.add(ft); t.add(sh); this.hips.add(t); this.thigh.push(t); this.shin.push(sh); this.foot.push(ft); }
     // 몸: 한 덩어리 메시 — 재질 0 = 정점 색(살·바지·스타킹·축구화·소매), 1·2 = 유니폼 앞·뒤 텍스처. 같은 옷·피부·체격이면 지오메트리를 같이 쓴다
-    const bodyG = geo('body2' + [shirt, shorts, sock, band, skin, boot, gk, bq].join(), () => buildBody({ shirt, shorts, sock, band, skin, boot, gk, bq, torso: [half(false), half(true)] }));
+    const bodyG = ch ? geo('body2x' + [shirt, shorts, sock, band, gk].join(), () => buildBody({ shirt, shorts, sock, band, skin: '#b98a6a', boot: BOOTS[0], gk, bq: 1, torso: [half(false), half(true)] })) /* 사실적인 몸을 쓰면 이 메시는 숨겨 둔 채 뼈대·유니폼 재질만 빌려 준다 — 선수마다(피부·축구화·체격) 따로 만들지 않고 옷별로 하나만 */
+      : geo('body2' + [shirt, shorts, sock, band, skin, boot, gk, bq].join(), () => buildBody({ shirt, shorts, sock, band, skin, boot, gk, bq, torso: [half(false), half(true)] }));
     this.skin = new THREE.SkinnedMesh(bodyG, [vc, mat('kf' + JSON.stringify([kit, gk, p.num]), () => new THREE.MeshLambertMaterial({ map: kt.front })), mat('kb' + JSON.stringify([kit, gk, p.num, backName ?? '']), () => new THREE.MeshLambertMaterial({ map: kt.back }))]);
     this.skin.castShadow = true; this.skin.frustumCulled = false; // 누운 자세(다이빙·슬라이딩)는 선 자세의 경계 밖으로 나간다 — 22명뿐이라 늘 그린다
     this.root.add(this.skin); this.root.updateMatrixWorld(true);
