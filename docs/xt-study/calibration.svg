@@ -1,0 +1,226 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1476 482" width="1476" height="482" font-family="'Malgun Gothic','Apple SD Gothic Neo',sans-serif"><rect width="1476" height="482" fill="#fff"/>
+<text x="60" y="30" font-size="18" font-weight="700" fill="#1f1f1f">보정 곡선 — 표가 말한 확률만큼 게임에서 골이 나는가</text>
+<text x="60" y="50" font-size="12.5" fill="#666">10분위(구역 통째)별 평균 표 값(가로) 대 관측 득점률(세로) · 같은 drive 10초 안 득점 · 두 축 모두 로그</text><path d="M60 76h22" stroke="#257de0" stroke-width="2"/><circle cx="71" cy="76" r="4" fill="#257de0" stroke="#fff" stroke-width="2"/><text x="88" y="80" font-size="12" fill="#1f1f1f">DTMC</text><path d="M151.6 76h22" stroke="#f47230" stroke-width="2"/><circle cx="162.6" cy="76" r="4" fill="#f47230" stroke="#fff" stroke-width="2"/><text x="179.6" y="80" font-size="12" fill="#1f1f1f">SMP</text><path d="M235.8 76h22" stroke="#00b894" stroke-width="2"/><circle cx="246.8" cy="76" r="4" fill="#00b894" stroke="#fff" stroke-width="2"/><text x="263.8" y="80" font-size="12" fill="#1f1f1f">Transformer</text><text x="60" y="106" font-size="14" font-weight="600" fill="#1f1f1f">Uniform</text><g transform="translate(60 118)"><path d="M0 0V300M0 300H300" stroke="#e6e6e6" stroke-width="1"/><text x="0" y="316" font-size="11" fill="#666" text-anchor="middle">0.01%</text><text x="-6" y="304" font-size="11" fill="#666" text-anchor="end">0.01%</text><path d="M75 0V300M0 225H300" stroke="#e6e6e6" stroke-width="1"/><text x="75" y="316" font-size="11" fill="#666" text-anchor="middle">0.1%</text><text x="-6" y="229" font-size="11" fill="#666" text-anchor="end">0.1%</text><path d="M150 0V300M0 150H300" stroke="#e6e6e6" stroke-width="1"/><text x="150" y="316" font-size="11" fill="#666" text-anchor="middle">1%</text><text x="-6" y="154" font-size="11" fill="#666" text-anchor="end">1%</text><path d="M225 0V300M0 75H300" stroke="#e6e6e6" stroke-width="1"/><text x="225" y="316" font-size="11" fill="#666" text-anchor="middle">10%</text><text x="-6" y="79" font-size="11" fill="#666" text-anchor="end">10%</text><path d="M300 0V300M0 0H300" stroke="#e6e6e6" stroke-width="1"/><text x="300" y="316" font-size="11" fill="#666" text-anchor="middle">100%</text><text x="-6" y="4" font-size="11" fill="#666" text-anchor="end">100%</text><path d="M0 300L300 0" stroke="#8a8a8a" stroke-width="1.2" stroke-dasharray="5 4"/><text x="294" y="16" font-size="11" fill="#666" text-anchor="end">관측 = 표 값</text><path d="M49.9 262.2L68.8 200.9L81.8 170.4L89.2 162.9L105.3 142.8L108.6 137.1L124.8 121.3L136.0 109.3L149.4 98.4L183.8 75.4" fill="none" stroke="#257de0" stroke-width="2"/><circle cx="49.9" cy="262.2" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Uniform · DTMC
+표 값 0.046% → 관측 0.032% (×0.69)
+표본 100283</title></circle><circle cx="68.8" cy="200.9" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Uniform · DTMC
+표 값 0.083% → 관측 0.209% (×2.53)
+표본 112226</title></circle><circle cx="81.8" cy="170.4" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Uniform · DTMC
+표 값 0.123% → 관측 0.535% (×4.33)
+표본 93912</title></circle><circle cx="89.2" cy="162.9" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Uniform · DTMC
+표 값 0.154% → 관측 0.673% (×4.35)
+표본 119665</title></circle><circle cx="105.3" cy="142.8" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Uniform · DTMC
+표 값 0.254% → 관측 1.248% (×4.92)
+표본 106402</title></circle><circle cx="108.6" cy="137.1" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Uniform · DTMC
+표 값 0.280% → 관측 1.488% (×5.31)
+표본 101771</title></circle><circle cx="124.8" cy="121.3" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Uniform · DTMC
+표 값 0.461% → 관측 2.415% (×5.23)
+표본 108505</title></circle><circle cx="136.0" cy="109.3" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Uniform · DTMC
+표 값 0.650% → 관측 3.487% (×5.36)
+표본 109784</title></circle><circle cx="149.4" cy="98.4" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Uniform · DTMC
+표 값 0.981% → 관측 4.879% (×4.98)
+표본 110570</title></circle><circle cx="183.8" cy="75.4" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Uniform · DTMC
+표 값 2.820% → 관측 9.878% (×3.50)
+표본 101613</title></circle><path d="M42.0 262.9L61.8 196.6L73.1 173.3L81.7 162.7L97.7 143.3L100.7 137.4L118.1 121.3L129.8 109.3L144.8 98.4L182.4 75.4" fill="none" stroke="#f47230" stroke-width="2"/><circle cx="42.0" cy="262.9" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Uniform · SMP
+표 값 0.036% → 관측 0.031% (×0.86)
+표본 112060</title></circle><circle cx="61.8" cy="196.6" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Uniform · SMP
+표 값 0.067% → 관측 0.239% (×3.58)
+표본 88709</title></circle><circle cx="73.1" cy="173.3" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Uniform · SMP
+표 값 0.094% → 관측 0.489% (×5.19)
+표본 105681</title></circle><circle cx="81.7" cy="162.7" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Uniform · SMP
+표 값 0.123% → 관측 0.677% (×5.51)
+표본 119636</title></circle><circle cx="97.7" cy="143.3" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Uniform · SMP
+표 값 0.201% → 관측 1.230% (×6.12)
+표본 91933</title></circle><circle cx="100.7" cy="137.4" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Uniform · SMP
+표 값 0.220% → 관측 1.472% (×6.69)
+표본 116240</title></circle><circle cx="118.1" cy="121.3" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Uniform · SMP
+표 값 0.376% → 관측 2.415% (×6.42)
+표본 108505</title></circle><circle cx="129.8" cy="109.3" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Uniform · SMP
+표 값 0.538% → 관측 3.490% (×6.48)
+표본 110009</title></circle><circle cx="144.8" cy="98.4" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Uniform · SMP
+표 값 0.853% → 관측 4.879% (×5.72)
+표본 110345</title></circle><circle cx="182.4" cy="75.4" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Uniform · SMP
+표 값 2.705% → 관측 9.878% (×3.65)
+표본 101613</title></circle><path d="M46.7 208.8L51.5 202.8L62.8 168.5L77.0 152.2L91.4 150.6L101.1 137.1L113.9 119.2L130.9 114.8L151.7 99.0L181.1 74.9" fill="none" stroke="#00b894" stroke-width="2"/><circle cx="46.7" cy="208.8" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Uniform · Transformer
+표 값 0.042% → 관측 0.165% (×3.93)
+표본 117816</title></circle><circle cx="51.5" cy="202.8" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Uniform · Transformer
+표 값 0.049% → 관측 0.198% (×4.07)
+표본 100155</title></circle><circle cx="62.8" cy="168.5" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Uniform · Transformer
+표 값 0.069% → 관측 0.567% (×8.26)
+표본 100873</title></circle><circle cx="77.0" cy="152.2" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Uniform · Transformer
+표 값 0.106% → 관측 0.933% (×8.78)
+표본 114967</title></circle><circle cx="91.4" cy="150.6" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Uniform · Transformer
+표 값 0.165% → 관측 0.982% (×5.94)
+표본 100926</title></circle><circle cx="101.1" cy="137.1" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Uniform · Transformer
+표 값 0.223% → 관측 1.484% (×6.66)
+표본 98283</title></circle><circle cx="113.9" cy="119.2" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Uniform · Transformer
+표 값 0.330% → 관측 2.578% (×7.81)
+표본 89521</title></circle><circle cx="130.9" cy="114.8" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Uniform · Transformer
+표 값 0.556% → 관측 2.947% (×5.30)
+표본 112498</title></circle><circle cx="151.7" cy="99.0" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Uniform · Transformer
+표 값 1.052% → 관측 4.788% (×4.55)
+표본 130988</title></circle><circle cx="181.1" cy="74.9" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Uniform · Transformer
+표 값 2.596% → 관측 10.044% (×3.87)
+표본 98704</title></circle><rect width="300" height="300" fill="none" stroke="#bbb"/></g><text x="424" y="106" font-size="14" font-weight="600" fill="#1f1f1f">Quadtree</text><g transform="translate(424 118)"><path d="M0 0V300M0 300H300" stroke="#e6e6e6" stroke-width="1"/><text x="0" y="316" font-size="11" fill="#666" text-anchor="middle">0.01%</text><text x="-6" y="304" font-size="11" fill="#666" text-anchor="end">0.01%</text><path d="M75 0V300M0 225H300" stroke="#e6e6e6" stroke-width="1"/><text x="75" y="316" font-size="11" fill="#666" text-anchor="middle">0.1%</text><text x="-6" y="229" font-size="11" fill="#666" text-anchor="end">0.1%</text><path d="M150 0V300M0 150H300" stroke="#e6e6e6" stroke-width="1"/><text x="150" y="316" font-size="11" fill="#666" text-anchor="middle">1%</text><text x="-6" y="154" font-size="11" fill="#666" text-anchor="end">1%</text><path d="M225 0V300M0 75H300" stroke="#e6e6e6" stroke-width="1"/><text x="225" y="316" font-size="11" fill="#666" text-anchor="middle">10%</text><text x="-6" y="79" font-size="11" fill="#666" text-anchor="end">10%</text><path d="M300 0V300M0 0H300" stroke="#e6e6e6" stroke-width="1"/><text x="300" y="316" font-size="11" fill="#666" text-anchor="middle">100%</text><text x="-6" y="4" font-size="11" fill="#666" text-anchor="end">100%</text><path d="M0 300L300 0" stroke="#8a8a8a" stroke-width="1.2" stroke-dasharray="5 4"/><text x="294" y="16" font-size="11" fill="#666" text-anchor="end">관측 = 표 값</text><path d="M57.3 253.6L72.1 204.0L89.6 173.0L97.5 159.5L116.1 138.6L121.0 133.3L137.0 119.0L151.2 106.1L153.0 105.1L193.3 76.2" fill="none" stroke="#257de0" stroke-width="2"/><circle cx="57.3" cy="253.6" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Quadtree · DTMC
+표 값 0.058% → 관측 0.042% (×0.72)
+표본 103547</title></circle><circle cx="72.1" cy="204.0" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Quadtree · DTMC
+표 값 0.092% → 관측 0.190% (×2.08)
+표본 104481</title></circle><circle cx="89.6" cy="173.0" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Quadtree · DTMC
+표 값 0.156% → 관측 0.493% (×3.16)
+표본 117549</title></circle><circle cx="97.5" cy="159.5" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Quadtree · DTMC
+표 값 0.200% → 관측 0.746% (×3.74)
+표본 99975</title></circle><circle cx="116.1" cy="138.6" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Quadtree · DTMC
+표 값 0.353% → 관측 1.420% (×4.03)
+표본 144399</title></circle><circle cx="121.0" cy="133.3" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Quadtree · DTMC
+표 값 0.411% → 관측 1.670% (×4.06)
+표본 80188</title></circle><circle cx="137.0" cy="119.0" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Quadtree · DTMC
+표 값 0.671% → 관측 2.586% (×3.86)
+표본 114717</title></circle><circle cx="151.2" cy="106.1" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Quadtree · DTMC
+표 값 1.036% → 관측 3.844% (×3.71)
+표본 108337</title></circle><circle cx="153.0" cy="105.1" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Quadtree · DTMC
+표 값 1.097% → 관측 3.972% (×3.62)
+표본 74856</title></circle><circle cx="193.3" cy="76.2" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Quadtree · DTMC
+표 값 3.776% → 관측 9.628% (×2.55)
+표본 116682</title></circle><path d="M58.9 253.6L74.7 204.0L90.9 173.0L98.0 159.5L111.5 145.4L119.3 133.1L127.5 127.3L148.2 106.4L150.9 105.1L192.5 76.2" fill="none" stroke="#f47230" stroke-width="2"/><circle cx="58.9" cy="253.6" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Quadtree · SMP
+표 값 0.061% → 관측 0.042% (×0.68)
+표본 103547</title></circle><circle cx="74.7" cy="204.0" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Quadtree · SMP
+표 값 0.099% → 관측 0.190% (×1.92)
+표본 104481</title></circle><circle cx="90.9" cy="173.0" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Quadtree · SMP
+표 값 0.163% → 관측 0.493% (×3.02)
+표본 117549</title></circle><circle cx="98.0" cy="159.5" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Quadtree · SMP
+표 값 0.203% → 관측 0.746% (×3.68)
+표본 99975</title></circle><circle cx="111.5" cy="145.4" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Quadtree · SMP
+표 값 0.307% → 관측 1.153% (×3.76)
+표본 73277</title></circle><circle cx="119.3" cy="133.1" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Quadtree · SMP
+표 값 0.389% → 관측 1.682% (×4.32)
+표본 151310</title></circle><circle cx="127.5" cy="127.3" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Quadtree · SMP
+표 값 0.502% → 관측 2.008% (×4.00)
+표본 75786</title></circle><circle cx="148.2" cy="106.4" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Quadtree · SMP
+표 값 0.946% → 관측 3.809% (×4.03)
+표본 147969</title></circle><circle cx="150.9" cy="105.1" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Quadtree · SMP
+표 값 1.027% → 관측 3.973% (×3.87)
+표본 74155</title></circle><circle cx="192.5" cy="76.2" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Quadtree · SMP
+표 값 3.685% → 관측 9.628% (×2.61)
+표본 116682</title></circle><path d="M66.6 193.0L72.2 180.6L78.6 168.6L86.6 162.8L94.3 160.1L103.7 135.3L113.1 126.3L128.6 106.1L132.8 106.5L201.2 76.2" fill="none" stroke="#00b894" stroke-width="2"/><circle cx="66.6" cy="193.0" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Quadtree · Transformer
+표 값 0.077% → 관측 0.267% (×3.46)
+표본 102325</title></circle><circle cx="72.2" cy="180.6" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Quadtree · Transformer
+표 값 0.092% → 관측 0.391% (×4.26)
+표본 116955</title></circle><circle cx="78.6" cy="168.6" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Quadtree · Transformer
+표 값 0.112% → 관측 0.565% (×5.06)
+표본 108584</title></circle><circle cx="86.6" cy="162.8" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Quadtree · Transformer
+표 값 0.143% → 관측 0.674% (×4.73)
+표본 97921</title></circle><circle cx="94.3" cy="160.1" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Quadtree · Transformer
+표 값 0.181% → 관측 0.734% (×4.07)
+표본 69851</title></circle><circle cx="103.7" cy="135.3" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Quadtree · Transformer
+표 값 0.242% → 관측 1.570% (×6.50)
+표본 137607</title></circle><circle cx="113.1" cy="126.3" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Quadtree · Transformer
+표 값 0.322% → 관측 2.072% (×6.43)
+표본 94840</title></circle><circle cx="128.6" cy="106.1" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Quadtree · Transformer
+표 값 0.519% → 관측 3.851% (×7.42)
+표본 107631</title></circle><circle cx="132.8" cy="106.5" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Quadtree · Transformer
+표 값 0.590% → 관측 3.806% (×6.45)
+표본 112335</title></circle><circle cx="201.2" cy="76.2" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Quadtree · Transformer
+표 값 4.816% → 관측 9.628% (×2.00)
+표본 116682</title></circle><rect width="300" height="300" fill="none" stroke="#bbb"/></g><text x="788" y="106" font-size="14" font-weight="600" fill="#1f1f1f">Decision Tree</text><g transform="translate(788 118)"><path d="M0 0V300M0 300H300" stroke="#e6e6e6" stroke-width="1"/><text x="0" y="316" font-size="11" fill="#666" text-anchor="middle">0.01%</text><text x="-6" y="304" font-size="11" fill="#666" text-anchor="end">0.01%</text><path d="M75 0V300M0 225H300" stroke="#e6e6e6" stroke-width="1"/><text x="75" y="316" font-size="11" fill="#666" text-anchor="middle">0.1%</text><text x="-6" y="229" font-size="11" fill="#666" text-anchor="end">0.1%</text><path d="M150 0V300M0 150H300" stroke="#e6e6e6" stroke-width="1"/><text x="150" y="316" font-size="11" fill="#666" text-anchor="middle">1%</text><text x="-6" y="154" font-size="11" fill="#666" text-anchor="end">1%</text><path d="M225 0V300M0 75H300" stroke="#e6e6e6" stroke-width="1"/><text x="225" y="316" font-size="11" fill="#666" text-anchor="middle">10%</text><text x="-6" y="79" font-size="11" fill="#666" text-anchor="end">10%</text><path d="M300 0V300M0 0H300" stroke="#e6e6e6" stroke-width="1"/><text x="300" y="316" font-size="11" fill="#666" text-anchor="middle">100%</text><text x="-6" y="4" font-size="11" fill="#666" text-anchor="end">100%</text><path d="M0 300L300 0" stroke="#8a8a8a" stroke-width="1.2" stroke-dasharray="5 4"/><text x="294" y="16" font-size="11" fill="#666" text-anchor="end">관측 = 표 값</text><path d="M58.9 244.8L86.3 166.7L106.8 139.1L121.7 121.1L138.7 106.6L149.4 94.4L179.1 75.2" fill="none" stroke="#257de0" stroke-width="2"/><circle cx="58.9" cy="244.8" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Decision Tree · DTMC
+표 값 0.061% → 관측 0.055% (×0.89)
+표본 163262</title></circle><circle cx="86.3" cy="166.7" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Decision Tree · DTMC
+표 값 0.142% → 관측 0.598% (×4.22)
+표본 280909</title></circle><circle cx="106.8" cy="139.1" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Decision Tree · DTMC
+표 값 0.266% → 관측 1.398% (×5.26)
+표본 194050</title></circle><circle cx="121.7" cy="121.1" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Decision Tree · DTMC
+표 값 0.419% → 관측 2.431% (×5.80)
+표본 137408</title></circle><circle cx="138.7" cy="106.6" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Decision Tree · DTMC
+표 값 0.706% → 관측 3.794% (×5.37)
+표본 124750</title></circle><circle cx="149.4" cy="94.4" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Decision Tree · DTMC
+표 값 0.981% → 관측 5.515% (×5.62)
+표본 58391</title></circle><circle cx="179.1" cy="75.2" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Decision Tree · DTMC
+표 값 2.446% → 관측 9.929% (×4.06)
+표본 105961</title></circle><path d="M39.0 244.8L70.5 166.7L92.7 139.1L109.5 121.1L129.8 106.6L142.6 94.4L177.1 75.2" fill="none" stroke="#f47230" stroke-width="2"/><circle cx="39.0" cy="244.8" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Decision Tree · SMP
+표 값 0.033% → 관측 0.055% (×1.64)
+표본 163262</title></circle><circle cx="70.5" cy="166.7" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Decision Tree · SMP
+표 값 0.087% → 관측 0.598% (×6.88)
+표본 280909</title></circle><circle cx="92.7" cy="139.1" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Decision Tree · SMP
+표 값 0.172% → 관측 1.398% (×8.11)
+표본 194050</title></circle><circle cx="109.5" cy="121.1" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Decision Tree · SMP
+표 값 0.288% → 관측 2.431% (×8.43)
+표본 137408</title></circle><circle cx="129.8" cy="106.6" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Decision Tree · SMP
+표 값 0.538% → 관측 3.794% (×7.05)
+표본 124750</title></circle><circle cx="142.6" cy="94.4" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Decision Tree · SMP
+표 값 0.797% → 관측 5.515% (×6.92)
+표본 58391</title></circle><circle cx="177.1" cy="75.2" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Decision Tree · SMP
+표 값 2.300% → 관측 9.929% (×4.32)
+표본 105961</title></circle><path d="M51.1 244.8L88.3 166.7L103.0 139.1L133.7 120.7L153.1 106.1L160.4 93.7L187.0 75.2" fill="none" stroke="#00b894" stroke-width="2"/><circle cx="51.1" cy="244.8" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Decision Tree · Transformer
+표 값 0.048% → 관측 0.055% (×1.14)
+표본 163262</title></circle><circle cx="88.3" cy="166.7" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Decision Tree · Transformer
+표 값 0.151% → 관측 0.598% (×3.98)
+표본 280909</title></circle><circle cx="103.0" cy="139.1" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Decision Tree · Transformer
+표 값 0.236% → 관측 1.398% (×5.92)
+표본 194050</title></circle><circle cx="133.7" cy="120.7" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Decision Tree · Transformer
+표 값 0.607% → 관측 2.459% (×4.05)
+표본 140983</title></circle><circle cx="153.1" cy="106.1" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Decision Tree · Transformer
+표 값 1.101% → 관측 3.854% (×3.50)
+표본 128711</title></circle><circle cx="160.4" cy="93.7" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Decision Tree · Transformer
+표 값 1.376% → 관측 5.636% (×4.10)
+표본 50855</title></circle><circle cx="187.0" cy="75.2" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Decision Tree · Transformer
+표 값 3.116% → 관측 9.929% (×3.19)
+표본 105961</title></circle><rect width="300" height="300" fill="none" stroke="#bbb"/></g><text x="1152" y="106" font-size="14" font-weight="600" fill="#1f1f1f">Threat Grid</text><g transform="translate(1152 118)"><path d="M0 0V300M0 300H300" stroke="#e6e6e6" stroke-width="1"/><text x="0" y="316" font-size="11" fill="#666" text-anchor="middle">0.01%</text><text x="-6" y="304" font-size="11" fill="#666" text-anchor="end">0.01%</text><path d="M75 0V300M0 225H300" stroke="#e6e6e6" stroke-width="1"/><text x="75" y="316" font-size="11" fill="#666" text-anchor="middle">0.1%</text><text x="-6" y="229" font-size="11" fill="#666" text-anchor="end">0.1%</text><path d="M150 0V300M0 150H300" stroke="#e6e6e6" stroke-width="1"/><text x="150" y="316" font-size="11" fill="#666" text-anchor="middle">1%</text><text x="-6" y="154" font-size="11" fill="#666" text-anchor="end">1%</text><path d="M225 0V300M0 75H300" stroke="#e6e6e6" stroke-width="1"/><text x="225" y="316" font-size="11" fill="#666" text-anchor="middle">10%</text><text x="-6" y="79" font-size="11" fill="#666" text-anchor="end">10%</text><path d="M300 0V300M0 0H300" stroke="#e6e6e6" stroke-width="1"/><text x="300" y="316" font-size="11" fill="#666" text-anchor="middle">100%</text><text x="-6" y="4" font-size="11" fill="#666" text-anchor="end">100%</text><path d="M0 300L300 0" stroke="#8a8a8a" stroke-width="1.2" stroke-dasharray="5 4"/><text x="294" y="16" font-size="11" fill="#666" text-anchor="end">관측 = 표 값</text><path d="M61.0 209.1L76.4 179.1L77.0 177.7L77.9 173.3L113.2 128.7L114.9 130.0L115.9 127.9L120.6 122.2L158.5 91.3L184.0 81.9" fill="none" stroke="#257de0" stroke-width="2"/><circle cx="61.0" cy="209.1" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Threat Grid · DTMC
+표 값 0.065% → 관측 0.163% (×2.51)
+표본 107906</title></circle><circle cx="76.4" cy="179.1" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Threat Grid · DTMC
+표 값 0.104% → 관측 0.410% (×3.93)
+표본 98329</title></circle><circle cx="77.0" cy="177.7" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Threat Grid · DTMC
+표 값 0.106% → 관측 0.427% (×4.01)
+표본 100942</title></circle><circle cx="77.9" cy="173.3" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Threat Grid · DTMC
+표 값 0.109% → 관측 0.489% (×4.48)
+표본 120086</title></circle><circle cx="113.2" cy="128.7" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Threat Grid · DTMC
+표 값 0.323% → 관측 1.923% (×5.95)
+표본 110277</title></circle><circle cx="114.9" cy="130.0" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Threat Grid · DTMC
+표 값 0.341% → 관측 1.848% (×5.42)
+표본 63592</title></circle><circle cx="115.9" cy="127.9" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Threat Grid · DTMC
+표 값 0.351% → 관측 1.974% (×5.62)
+표본 164217</title></circle><circle cx="120.6" cy="122.2" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Threat Grid · DTMC
+표 값 0.406% → 관측 2.351% (×5.80)
+표본 67766</title></circle><circle cx="158.5" cy="91.3" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Threat Grid · DTMC
+표 값 1.298% → 관측 6.062% (×4.67)
+표본 106443</title></circle><circle cx="184.0" cy="81.9" r="4" fill="#257de0" stroke="#fff" stroke-width="2"><title>Threat Grid · DTMC
+표 값 2.836% → 관측 8.082% (×2.85)
+표본 125173</title></circle><path d="M64.7 203.4L79.1 175.3L79.9 180.7L80.3 173.2L113.0 128.2L114.7 131.6L115.4 127.8L123.1 119.4L157.3 90.3L186.3 81.2" fill="none" stroke="#f47230" stroke-width="2"/><circle cx="64.7" cy="203.4" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Threat Grid · SMP
+표 값 0.073% → 관측 0.194% (×2.66)
+표본 116342</title></circle><circle cx="79.1" cy="175.3" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Threat Grid · SMP
+표 값 0.113% → 관측 0.460% (×4.06)
+표본 92146</title></circle><circle cx="79.9" cy="180.7" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Threat Grid · SMP
+표 값 0.116% → 관측 0.389% (×3.35)
+표본 124387</title></circle><circle cx="80.3" cy="173.2" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Threat Grid · SMP
+표 값 0.118% → 관측 0.491% (×4.16)
+표본 94388</title></circle><circle cx="113.0" cy="128.2" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Threat Grid · SMP
+표 값 0.321% → 관측 1.952% (×6.09)
+표본 122478</title></circle><circle cx="114.7" cy="131.6" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Threat Grid · SMP
+표 값 0.338% → 관측 1.761% (×5.21)
+표본 51391</title></circle><circle cx="115.4" cy="127.8" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Threat Grid · SMP
+표 값 0.346% → 관측 1.978% (×5.72)
+표본 165945</title></circle><circle cx="123.1" cy="119.4" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Threat Grid · SMP
+표 값 0.438% → 관측 2.561% (×5.85)
+표본 70429</title></circle><circle cx="157.3" cy="90.3" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Threat Grid · SMP
+표 값 1.251% → 관측 6.245% (×4.99)
+표본 121769</title></circle><circle cx="186.3" cy="81.2" r="4" fill="#f47230" stroke="#fff" stroke-width="2"><title>Threat Grid · SMP
+표 값 3.052% → 관측 8.261% (×2.71)
+표본 105456</title></circle><path d="M53.0 198.8L60.0 181.0L63.4 179.8L72.8 174.4L97.7 128.8L102.3 129.2L104.5 126.3L127.2 107.9L147.9 92.9L181.0 79.2" fill="none" stroke="#00b894" stroke-width="2"/><circle cx="53.0" cy="198.8" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Threat Grid · Transformer
+표 값 0.051% → 관측 0.224% (×4.39)
+표본 98787</title></circle><circle cx="60.0" cy="181.0" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Threat Grid · Transformer
+표 값 0.063% → 관측 0.386% (×6.12)
+표본 135267</title></circle><circle cx="63.4" cy="179.8" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Threat Grid · Transformer
+표 값 0.070% → 관측 0.401% (×5.71)
+표본 77398</title></circle><circle cx="72.8" cy="174.4" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Threat Grid · Transformer
+표 값 0.094% → 관측 0.472% (×5.04)
+표본 111618</title></circle><circle cx="97.7" cy="128.8" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Threat Grid · Transformer
+표 값 0.201% → 관측 1.918% (×9.54)
+표본 90423</title></circle><circle cx="102.3" cy="129.2" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Threat Grid · Transformer
+표 값 0.231% → 관측 1.894% (×8.18)
+표본 132220</title></circle><circle cx="104.5" cy="126.3" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Threat Grid · Transformer
+표 값 0.248% → 관측 2.072% (×8.37)
+표본 140840</title></circle><circle cx="127.2" cy="107.9" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Threat Grid · Transformer
+표 값 0.496% → 관측 3.644% (×7.34)
+표본 69762</title></circle><circle cx="147.9" cy="92.9" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Threat Grid · Transformer
+표 값 0.937% → 관측 5.779% (×6.17)
+표본 109258</title></circle><circle cx="181.0" cy="79.2" r="4" fill="#00b894" stroke="#fff" stroke-width="2"><title>Threat Grid · Transformer
+표 값 2.593% → 관측 8.778% (×3.39)
+표본 99158</title></circle><rect width="300" height="300" fill="none" stroke="#bbb"/></g>
+<text x="756" y="462" font-size="12" fill="#666" text-anchor="middle">평균 표 값(실제 축구 기준 10초 안 득점 확률)</text></svg>
